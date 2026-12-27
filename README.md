@@ -61,14 +61,18 @@ Windows 版 Wallpaper Engine 的独立网页壁纸。可离线加载，运行时
 
 | 实际渲染（模拟曲目） | 亮色 | 暗色 |
 | --- | --- | --- |
-| 档案墙 | [亮色](docs/v0119-day.png) | [暗色](docs/v018-night-original.png) |
-| 档案袋 | [亮色](docs/v0119-sheet-day.png) | [暗色](docs/v0119-sheet-night.png) |
-| 机芯操作 | [亮色](docs/v0119-case.png) | [暗色](docs/v0119-nightcase.png) |
-| 双环 | [亮色](docs/v0119-optics-day.png) | [暗色](docs/v0119-optics-night.png) |
-| 无限环 | [亮色](docs/v018-infinity-day.png) | [暗色](docs/v018-infinity-night.png) |
-| 无限环开启介绍 | [亮色](docs/v0119-labels.png) | [暗色](docs/v0119-labelsdark.png) |
+| 档案墙 | ![档案墙亮色](docs/v0119-day.png) | ![档案墙暗色](docs/v018-night-original.png) |
+| 档案袋 | ![档案袋亮色](docs/v0119-sheet-day.png) | ![档案袋暗色](docs/v0119-sheet-night.png) |
+| 机芯操作 | ![机芯操作亮色](docs/v0119-case.png) | ![机芯操作暗色](docs/v0119-nightcase.png) |
+| 双环 | ![双环亮色](docs/v0119-optics-day.png) | ![双环暗色](docs/v0119-optics-night.png) |
+| 无限环 | ![无限环亮色](docs/v018-infinity-day.png) | ![无限环暗色](docs/v018-infinity-night.png) |
+| 无限环开启介绍 | ![无限环介绍亮色](docs/v0119-labels.png) | ![无限环介绍暗色](docs/v0119-labelsdark.png) |
 
-竖屏示例包括 [大留白下的机芯按钮](docs/v0119-compact-controls.png) 和 [无限环引线](docs/v0119-labelscompact.png)。
+竖屏示例：
+
+| 大留白下的机芯按钮 | 无限环引线 |
+| --- | --- |
+| ![大留白下的机芯按钮](docs/v0119-compact-controls.png) | ![无限环引线](docs/v0119-labelscompact.png) |
 
 ## 开发
 
