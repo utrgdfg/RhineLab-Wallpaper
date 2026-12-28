@@ -100,6 +100,10 @@ export function themeMaterial(material: THREE.Material, name: string, instanced 
         vec3 calmDetail=outgoingLight/(1.+outgoingLight*1.85);
         vec3 baseMetal=mix(outgoingLight,calmDetail,${mix}*(1.-railMetal)*.82);
         outgoingLight=mix(baseMetal,mix(metal,brushed,${mix}),railMetal);
+        float rlBoltPhase = 4.0 * ${mix} * (1.0 - ${mix});
+        if (rlBoltPhase > 0.001) {
+          outgoingLight += mix(vec3(1.0, .66, .34), vec3(.42, .82, 1.0), ${mix}) * pow(rlBoltPhase, 1.6) * (.22 * lip + .06);
+        }
         #include <opaque_fragment>`);
     }
     if(name === "Optical_Diffuser" && !instanced) {
@@ -239,6 +243,12 @@ export function themeMaterial(material: THREE.Material, name: string, instanced 
             outgoingLight=mix(outgoingLight,mix(smoke,physicalGlass,day),rackGlass);
           #endif
         ` : ""}
+        float rlPhase = 4.0 * ${mix} * (1.0 - ${mix});
+        if (rlPhase > 0.001) {
+          float rlFlash = pow(rlPhase, 1.45);
+          vec3 rlPrism = mix(vec3(1.0, .64, .30), vec3(.38, .80, 1.0), ${mix});
+          outgoingLight += rlPrism * rlFlash * (${instanced ? ".24 * bevel + .32 * rimLight + .16 * strip + .045" : ".28 * bevel + .36 * rimLight + .18 * strip + .05"});
+        }
         #include <opaque_fragment>`);
     }
     const output = printed ? "outgoingLight" : "diffuseColor.rgb";
@@ -266,6 +276,7 @@ export function themeEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   if (scene.fog && baseline.fog) scene.fog.color.copy(baseline.fog).lerp(mistColor, amount);
   if (baseline.floor) baseline.floor.material.color.copy(baseline.floor.color).lerp(floorColor, amount);
   scene.environmentIntensity = THREE.MathUtils.lerp(baseline.intensity, .32, amount);
-  renderer.toneMappingExposure = THREE.MathUtils.lerp(baseline.exposure, .98, amount);
+  const pulse = 4 * amount * (1 - amount);
+  renderer.toneMappingExposure = THREE.MathUtils.lerp(baseline.exposure, .98, amount) + 0.065 * pulse * pulse;
   for (const { light, intensity } of baseline.lights) light.intensity = intensity * (1 - .35 * amount);
 }

@@ -75,6 +75,15 @@ export function studyGrid(){
         vec3 tint=mix(vec3(.135,.132,.125),vec3(.083,.164,.235),theme);
         tint=mix(tint,mix(vec3(1.,.83,.61),vec3(.28,.51,.68),theme),caustic*.55);
         gl_FragColor=vec4(tint,(grid+.195*shade+.088*caustic)*fade*level*(1.-.64*theme));
+        float phase=4.*theme*(1.-theme);
+        if(phase>.001){
+          float radius=length(paper-vec2(.18,.14));
+          float front=mix(.2,5.2,theme);
+          float ring=exp(-5.5*abs(radius-front))*pow(phase,1.2);
+          vec3 ringTint=mix(vec3(1.,.68,.34),vec3(.42,.84,1.),theme);
+          gl_FragColor.rgb+=ringTint*ring*(.45+.75*grid)*fade*level;
+          gl_FragColor.a=min(1.,gl_FragColor.a+ring*.28*fade*level);
+        }
         if(outline>0.){
           vec2 p=paper;
           vec2 a=vec2(-1.35,1.35),b=vec2(.39,1.35),c=vec2(.39,1.05),d=vec2(1.83,1.05);
@@ -196,7 +205,7 @@ export class OpticalStudy {
     }
     if(this.leaves)this.leaves.visible=mode==="infinity";
   }
-  update(dt:number,camera:THREE.PerspectiveCamera,target:THREE.Vector3,dark:number,reduced:boolean,music?:MusicBands,open=1,take=0){
+  update(dt:number,camera:THREE.PerspectiveCamera,target:THREE.Vector3,dark:number,reduced:boolean,music?:MusicBands,open=1,take=0,themeTarget=dark,themeFrom=dark,themeSweep=1){
     if(this.mode==="case")return;
     if(reduced && this.follow)this.elapsed=10;
     else if(!reduced)this.elapsed+=dt;
@@ -223,7 +232,10 @@ export class OpticalStudy {
       }
       this.flight.update(this.leaves,frame,spin,settled ? levels : undefined);
       const u=this.leaves.material.uniforms;
-      u.dark.value=dark;
+      u.roomTheme.value=dark;
+      u.dark.value=themeTarget;
+      u.themeFrom.value=themeFrom;
+      u.themeSweep.value=themeSweep;
       u.frame.value=frame;
       u.spin.value=spin;
       return;

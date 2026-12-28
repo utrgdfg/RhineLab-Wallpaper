@@ -54,6 +54,11 @@ type ModelSource = {
 };
 export class ModelViewer {
   private themeAmount = 0;
+  private themeFrom = 0;
+  private themeTarget = 0;
+  private themeElapsed = 10;
+  private themeDuration = 0.92;
+  private themeSweep = 1;
   private mechPlaying = false;
   private mechBands = quietBands();
   private accents = quietBands();
@@ -82,8 +87,20 @@ export class ModelViewer {
   }
   private mechAccent = "#c9621d";
   private aaStyle: "crisp" | "soft" = "crisp";
-  setTheme(value: number) {
-    this.themeAmount = value;
+  setTheme(value: number, immediate = false) {
+    const next = THREE.MathUtils.clamp(value, 0, 1);
+    if (immediate || this.reduced || !this.isOpen) {
+      this.themeAmount = this.themeFrom = this.themeTarget = next;
+      this.themeElapsed = 10;
+      this.themeSweep = 1;
+      return;
+    }
+    if (next === this.themeTarget) return;
+    this.themeFrom = this.themeAmount;
+    this.themeTarget = next;
+    this.themeElapsed = 0;
+    this.themeDuration = this.study.mode === "infinity" ? 0.62 : 0.82;
+    this.themeSweep = 0;
   }
   setAccentColor(hex: string) {
     if (hex) this.mechAccent = hex;
@@ -779,14 +796,24 @@ export class ModelViewer {
       }
       this.compileDeadline = 0;
     }
+    const dt = Math.max(0,Math.min(this.lastTime ? time - this.lastTime : 1 / 60, 0.05));
+    this.lastTime = time;
+    if (this.themeElapsed < this.themeDuration) {
+      this.themeElapsed = Math.min(this.themeDuration, this.themeElapsed + dt);
+      const u = this.themeElapsed / this.themeDuration;
+      const eased = u * u * u * (u * (u * 6 - 15) + 10);
+      this.themeAmount = THREE.MathUtils.lerp(this.themeFrom, this.themeTarget, eased);
+      this.themeSweep = eased;
+    } else {
+      this.themeAmount = this.themeTarget;
+      this.themeSweep = 1;
+    }
     themeEnvironment(this.scene, this.renderer, this.themeAmount);
 
     this.source?.model.traverse((child) => {
       if (child.userData.themeAmount)
         child.userData.themeAmount.value = this.themeAmount;
     });
-    const dt = Math.max(0,Math.min(this.lastTime ? time - this.lastTime : 1 / 60, 0.05));
-    this.lastTime = time;
     this.advancePassage(dt);
     // Finishing a passage can immediately start another queued study.
     if (!this.isOpen || this.compileDeadline) return;
@@ -843,7 +870,8 @@ export class ModelViewer {
     const studyDelta=shot ? dt*(this.closing ? 1-shot.lock : shot.face) : retracing ? -dt : dt;
     const open=this.study.mode==="optics" ? 1-(shot?.lock??0) : 0;
     this.study.update(studyDelta,this.controlCamera,this.controls.target,this.themeAmount,this.reduced,
-      this.infinityRhythm ? this.accents : undefined,open,taking ? this.passage!.take : 0);
+      this.infinityRhythm ? this.accents : undefined,open,taking ? this.passage!.take : 0,
+      this.themeTarget,this.themeFrom,this.themeSweep);
     this.source?.mechanism.setExposure(open,open*this.study.inclination);
     this.root.classList.toggle("crossing",this.study.crossing);
     this.controls.update();

@@ -19,9 +19,11 @@ import {welcomeOpacity} from './startup/arrival.mjs'
 import {createMedia,createShelf,origin,serial,rows} from './media.mjs'
 import {sheetArtwork} from './cover.mjs'
 import {createTour} from './tour.mjs'
+import {createThemeSweep} from './theme-transition.ts'
 
 const $=s=>document.querySelector(s)
 const host=$('#scene'), app=$('#archive'), status=$('#status'), opening=$('.opening')
+const themeSweep=createThemeSweep(document.body)
 // Only tint the pre-loader. The host remains the sole source of scene settings.
 const tintKey='rhineLabWallpaper:loader:'+location.pathname
 try{
@@ -312,7 +314,7 @@ function show(mode,direct=false,keepDetail=false){
     }
   }
   if(!viewer.isOpen){
-    viewer.setTheme(+prefs.dark)
+    viewer.setTheme(+prefs.dark,true)
     viewer.setMouseDrag(prefs.mousedrag)
     viewer.setCoreFollow(prefs.corefollow)
     viewer.setInfinityFollow(prefs.infinityfollow)
@@ -381,6 +383,7 @@ function finishIntro(){
 function configure(changes,init=false){
   if(!changes||typeof changes!=='object')return
   const previousMode=prefs.mode
+  const previousDark=prefs.dark
   for(const [key,property] of Object.entries(changes)){
     const spec=Object.hasOwn(specs,key)&&specs[key]
     if(!spec||!property)continue
@@ -424,7 +427,17 @@ function configure(changes,init=false){
     viewer?.setMouseDrag(prefs.mousedrag)
   }
   if(init||changes.detailtilt)scene.setDetailTilt(prefs.detailtilt)
-  if(init||changes.dark){scene.setTheme(prefs.dark,init||!!boot);viewer?.setTheme(+prefs.dark)}
+  if(init||changes.dark){
+    const instantTheme=init||!!boot||reducedMotion.matches
+    const darkChanged=!init&&typeof changes.dark?.value==='boolean'&&prefs.dark!==previousDark
+    scene.setTheme(prefs.dark,instantTheme)
+    viewer?.setTheme(+prefs.dark,instantTheme)
+    if(darkChanged&&!instantTheme){
+      themeSweep.trigger(prefs.dark,viewer?.activeStudy==='infinity'?0.62:0.94,false)
+    }else if(instantTheme){
+      themeSweep.clear()
+    }
+  }
   if(changes.corefollow)viewer?.setCoreFollow(prefs.corefollow)
   if(changes.infinityfollow)viewer?.setInfinityFollow(prefs.infinityfollow)
   if(init||changes.quality){
@@ -502,6 +515,7 @@ function tick(){
   previous=ms
   last=interval&&last&&ms-last<interval*3?last+Math.floor((ms-last+tolerance)/interval)*interval:ms
   activeTime+=dt
+  themeSweep.update(dt)
   const t=ms/1000
   // Resizing clears the back buffer. Do it on the first frame that can
   // repaint it, never while a paused wallpaper is showing the last frame.
@@ -568,6 +582,7 @@ function recover(){
   lastLoss=loss
   if(ready&&!boot&&!detailAfterArrival)restoreView={base:detail?'detail':'archive',study:viewer?.canReopen?viewer.activeStudy:null}
   ready=false
+  themeSweep.clear()
   cancelAnimationFrame(frame)
   status.hidden=false
   retry=setTimeout(()=>{
@@ -580,6 +595,7 @@ function recover(){
 function fail(error){
   console.error(error)
   ready=false
+  themeSweep.clear()
   document.body.classList.add('theme-ready')
   viewer?.dispose();viewer=null
   app.style.visibility=''
@@ -590,6 +606,7 @@ function fail(error){
 async function mount(){
   if(disposed)return
   ready=false
+  themeSweep.clear()
   status.hidden=false
   status.textContent='RHINE LAB　/　正在载入档案'
   afterClose=null
@@ -651,7 +668,7 @@ window.addEventListener('pagehide',()=>{
   artwork.release()
   clearTimeout(mediaTimer);clearTimeout(retry);clearTimeout(themeTimeout)
   cancelAnimationFrame(frame)
-  scan.dispose();viewer?.dispose();scene?.dispose()
+  scan.dispose();themeSweep.dispose();viewer?.dispose();scene?.dispose()
 },{once:true})
 // Let the host deliver its initial settings and the compositor display
 // the loading surface before constructing WebGL and the environment maps.

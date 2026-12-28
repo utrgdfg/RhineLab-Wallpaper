@@ -6,7 +6,7 @@ Windows 版 Wallpaper Engine 的独立网页壁纸。可离线加载，运行时
 
 ## 本地使用
 
-1. 将 `RhineLab-Wallpaper-0.1.20.zip` 解压到独立目录。保留同级的 `project.json`、`index.html`、`wallpaper.js`、`wallpaper.css` 和其他文件。
+1. 将 `RhineLab-Wallpaper-0.1.21.zip` 解压到独立目录。保留同级的 `project.json`、`index.html`、`wallpaper.js`、`wallpaper.css` 和其他文件。
 2. 在 Wallpaper Engine 中用「打开壁纸 → 打开本地文件」选择解压后的 `index.html`。需要管理完整项目和原生设置时，也可把整个解压目录作为新文件夹放在 Wallpaper Engine 安装目录的 `projects/myprojects/` 下，再从本地项目中选择它。请勿覆盖同名项目。
 3. 普通浏览器可直接打开上述 HTML 预览画面。系统媒体、音频和属性面板需要 Wallpaper Engine。
 

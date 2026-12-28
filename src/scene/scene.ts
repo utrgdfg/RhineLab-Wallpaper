@@ -319,6 +319,7 @@ export class ArchiveScene {
   }
   uiOnlyParallax = false;
   private theme = new ThemeWave();
+  private themeClock = 0;
   private subduedIndex = { value: 0 };
   private selectedIndexOnly = false;
   private superPerformance = false;
@@ -350,16 +351,16 @@ export class ArchiveScene {
   }
   private themeAttribute?: THREE.InstancedBufferAttribute;
   get themeAmount() {
-    return this.theme.background(performance.now() / 1000);
+    return this.theme.background(this.themeClock);
   }
   private darkMode = false;
   setTheme(dark: boolean, immediate = false) {
     this.darkMode = dark;
     this.theme.set(
       dark,
-      performance.now() / 1000,
+      this.themeClock,
       this.selectedCell,
-      immediate,
+      immediate || this.reduced,
     );
     this.spines?.setDark(dark);
     this.setSpineLyric(this.spineLine);
@@ -2740,6 +2741,7 @@ export class ArchiveScene {
     this.renderer.domElement.style.opacity = String(
       THREE.MathUtils.clamp(this.presence / 0.16, 0, 1),
     );
+    this.themeClock += dt;
     this.theme.beginFrame();
     themeEnvironment(this.scene, this.renderer, this.themeAmount);
     const blend =
@@ -3335,7 +3337,7 @@ export class ArchiveScene {
       this.appearance.apply(o.group, quality, detail);
       this.appearance.setTheme(
         o.group,
-        this.theme.sample(o.cell, time),
+        this.theme.sample(o.cell, this.themeClock),
         indexDim(o.lift.value),
       );
       o.clarity = this.motion.modelDecryption
@@ -3379,7 +3381,7 @@ export class ArchiveScene {
     }
     this.appearance.setTheme(
       this.model,
-      this.theme.sample(this.selectedCell, time),
+      this.theme.sample(this.selectedCell, this.themeClock),
       indexDim(this.lift.value),
     );
     this.model.position.set(
@@ -3724,7 +3726,10 @@ export class ArchiveScene {
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
     const strip=(trackingFile?pose.strip:panel)*(spindle?.paper??1);
-    this.sectionStrip.update(this.camera,strip,this.themeAmount,this.reduced ? 0 : Math.min(elapsed,.15));
+    const themeActive = this.theme.active(this.themeClock);
+    const themeRippleActive = themeActive && !cinematic && !this.reduced;
+    const stripSweep = themeActive ? this.theme.progress(this.themeClock) : 1;
+    this.sectionStrip.update(this.camera,strip,this.darkMode?1:0,this.reduced ? 0 : Math.min(elapsed,.15),this.theme.startBackground,stripSweep);
     // Build and compact the instance set only after the actual damped camera
     // is final for this frame. Picking uses the same packed index-to-cell map.
     const fixed = (Boolean(cinematic) || !this.looping) && !responsiveOpening;
@@ -3764,23 +3769,33 @@ export class ArchiveScene {
       if(file){
         if(this.films && onShelf(file)){
           file.updateMatrix();
-          this.films.add(file.matrix,this.theme.sample(cell,time));
+          this.films.add(file.matrix,this.theme.sample(cell,this.themeClock));
         }
         continue;
       }
       const x = (lane - 2) * COLUMN_SPACING - trackX;
       const sx = hasRhythm ? screenX(row, lane) : 0;
+      const waveRipple = themeRippleActive
+        ? this.theme.ripple(cell, this.themeClock) * (1 - detail)
+        : 0;
       const y =
         -4.6 +
         field(row, lane, sx) +
         (hasHover ? hoverLift(cell) : 0) -
         (hasPresentationDrop ? this.presentationDrop(cell) : 0) - rackDrop +
+        0.36 * waveRipple +
         (lane<selectedLane ? .27 : lane>selectedLane ? .84 : 0)*rackShoulder;
       const z = (row - 15.5) * ROW_SPACING + entryZ + this.rail.value;
       if (!fixed && !this.visibility.intersects(x, y, z)) continue;
       const slope = field(row + 0.5, lane, sx) - field(row - 0.5, lane, sx);
       this.dummy.position.set(x, y, z);
-      this.dummy.rotation.set(slope * 0.024 * (1 - detail) + tiltX, 0, tiltZ);
+      this.dummy.rotation.set(
+        slope * 0.024 * (1 - detail) +
+          tiltX +
+          0.045 * waveRipple * (this.darkMode ? 1 : -1),
+        0,
+        tiltZ,
+      );
       this.dummy.scale.set(1,1,SHEET_DEPTH_SCALE);
       this.dummy.updateMatrix();
       if (this.relayActive)
@@ -3793,7 +3808,7 @@ export class ArchiveScene {
       const i = this.drawnCells.length;
       this.ensureInstanceCapacity(i + 1);
       this.drawnCells.push(cell);
-      const tint=this.theme.sample(cell,time);
+      const tint=this.theme.sample(cell,this.themeClock);
       this.films?.add(this.dummy.matrix,tint);
       this.themeUpdates?.scalar(i,tint);
       this.matrixUpdates!.set(i * 16, this.dummy.matrix.elements);
@@ -3896,7 +3911,7 @@ export class ArchiveScene {
     // A changed instance buffer already proves the image changed. Avoid a
     // material/matrix snapshot on those busy frames; capture when it settles.
     if (
-      matricesChanged || filmChanged ||
+      matricesChanged || filmChanged || themeActive ||
       (this.sectionStrip.strip.visible && !this.reduced) ||
       cinematic ||
       mechActive ||

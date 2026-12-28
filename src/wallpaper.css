@@ -273,7 +273,12 @@ main:not(.profile) #progress{margin:0}
  .loop-labels .section-code{font-size:13px;letter-spacing:.3px}
 }
 .loop-labels .section-corner{fill:#fff}
-.night .loop-labels .section-corner{fill:var(--accent)}
+.night .loop-labels{opacity:.9;color:#d9e7f0}
+.night .loop-labels .section-corner,.night .loop-labels circle{fill:var(--accent)}
+.night .loop-labels path:not(.section-corner){stroke:#7a9bb3;opacity:.78}
+.night .loop-labels rect{fill:rgba(25,46,64,.9);stroke:rgba(148,188,214,.48);stroke-width:.95}
+.night .loop-labels .section-code{fill:var(--accent)}
+.night .loop-labels .section-description{fill:#8da9bc}
 .model-viewer:not([data-study=case]) .viewer-studies{top:21%}
 .night :is(.viewer-heading>span,.viewer-heading p,.viewer-help,.viewer-state,.viewer-index,.viewer-parts p>span){color:#c4d5df}
 .viewer-footer{
@@ -310,4 +315,74 @@ main:not(.profile) #progress{margin:0}
 @media(max-width:1060px){.viewer-actions button{min-width:0;padding:10px 4px}.viewer-heading{max-width:37vw}}
 @media(max-height:600px){main:not(.profile) .dossier{top:42%}.stamp{display:none}}
 @media(max-height:550px){.viewer-parts,.viewer-state{display:none}.viewer-studies{top:38%}.viewer-surface{top:28%}.viewer-index{font-size:30px}}
+
+/* Full-screen optical phase-shift sweep (GPU composited, hidden at rest). */
+.theme-veil{position:fixed;inset:0;z-index:38;pointer-events:none;overflow:hidden}
+.theme-flare{position:absolute;inset:0;opacity:0;will-change:opacity}
+.theme-veil[data-dir=to-night] .theme-flare{
+ background:radial-gradient(ellipse 85% 70% at 50% 48%,rgba(86,184,242,.22),rgba(13,27,44,.42) 72%,rgba(7,15,26,.65))
+}
+.theme-veil[data-dir=to-day] .theme-flare{
+ background:radial-gradient(ellipse 85% 70% at 50% 48%,rgba(255,226,182,.36),rgba(240,200,148,.18) 68%,rgba(236,233,227,.38))
+}
+.theme-beam,.theme-echo{position:absolute;left:0;top:50%;height:180vmax;opacity:0;will-change:transform,opacity}
+.theme-beam{width:clamp(140px,20vw,340px)}
+.theme-beam::before{
+ content:"";position:absolute;inset:0;
+ background:repeating-linear-gradient(180deg,transparent 0 28px,rgba(255,255,255,.16) 28px 29px,transparent 29px 112px,rgba(255,255,255,.28) 112px 113px);
+ opacity:.45;
+ mask-image:linear-gradient(90deg,transparent 0%,transparent 72%,#000 94%,transparent 100%)
+}
+.theme-veil[data-dir=to-night] .theme-beam{
+ background:linear-gradient(90deg,
+  transparent 0%,
+  rgba(14,34,58,.14) 22%,
+  rgba(52,130,188,.24) 64%,
+  rgba(242,166,90,.36) 89%,
+  rgba(92,200,255,.78) 95.5%,
+  rgba(224,248,255,.96) 98.5%,
+  transparent 100%);
+ box-shadow:0 0 60px rgba(72,188,255,.22)
+}
+.theme-veil[data-dir=to-day] .theme-beam{
+ background:linear-gradient(90deg,
+  transparent 0%,
+  rgba(255,250,234,.96) 1.5%,
+  rgba(245,173,94,.78) 4.5%,
+  rgba(122,208,244,.38) 11%,
+  rgba(248,224,186,.26) 36%,
+  rgba(236,233,227,.14) 78%,
+  transparent 100%);
+ box-shadow:0 0 60px rgba(245,173,94,.22)
+}
+.theme-echo{width:18px}
+.theme-veil[data-dir=to-night] .theme-echo{
+ background:linear-gradient(90deg,transparent 0%,rgba(92,200,255,.18) 38%,rgba(224,248,255,.88) 54%,rgba(242,166,90,.35) 70%,transparent 100%)
+}
+.theme-veil[data-dir=to-day] .theme-echo{
+ background:linear-gradient(90deg,transparent 0%,rgba(122,208,244,.35) 30%,rgba(255,246,222,.9) 46%,rgba(245,173,94,.22) 62%,transparent 100%)
+}
+
+/* Smooth UI colour transition active only during the phase-shift sweep. */
+body.theme-shifting:not(:has(#archive.passing)){
+ transition:background-color .82s cubic-bezier(.45,0,.55,1),color .82s cubic-bezier(.45,0,.55,1)
+}
+body.theme-shifting:not(:has(#archive.passing)) #hud{
+ transition:opacity .6s,color .82s cubic-bezier(.45,0,.55,1),text-shadow .82s cubic-bezier(.45,0,.55,1)
+}
+body.theme-shifting:not(:has(#archive.passing)) #focus{
+ transition:opacity .38s,color .82s cubic-bezier(.45,0,.55,1),text-shadow .82s cubic-bezier(.45,0,.55,1)
+}
+body.theme-shifting:not(:has(#archive.passing)) .viewer-parts{
+ transition:opacity .4s,transform .4s,color .82s cubic-bezier(.45,0,.55,1)
+}
+body.theme-shifting:not(:has(#archive.passing)) :is(.model-viewer,.wordmark,.wordmark *,.tools button,#focus *,.ruler,footer *,#detail button,.section-axis,.section-axis *,.dossier,.dossier :not(.bar-stack i),.viewer-header *,.viewer-footer *,.viewer-actions,.viewer-actions button,.viewer-parts *,.viewer-studies button,.viewer-surface button,.viewer-state,.loop-labels *){
+ transition-property:color,background-color,border-color,box-shadow,fill,stroke,text-shadow;
+ transition-duration:.82s;
+ transition-timing-function:cubic-bezier(.45,0,.55,1)
+}
+@media(prefers-reduced-motion:reduce){
+ .theme-veil{display:none!important}
+ body.theme-shifting,body.theme-shifting *{transition-duration:0s!important}
+}
 
