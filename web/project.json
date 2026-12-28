@@ -46,14 +46,39 @@
         "type": "bool",
         "value": true
       },
-      "dark": {
+      "autothemebytime": {
         "order": 2,
+        "text": "随时间自动切换亮/暗色",
+        "type": "bool",
+        "value": true
+      },
+      "daystart": {
+        "order": 3,
+        "text": "自动切换 · 亮色开始时间（时）",
+        "type": "slider",
+        "min": 0,
+        "max": 23,
+        "value": 7,
+        "condition": "autothemebytime.value == true"
+      },
+      "nightstart": {
+        "order": 4,
+        "text": "自动切换 · 暗色开始时间（时）",
+        "type": "slider",
+        "min": 0,
+        "max": 23,
+        "value": 19,
+        "condition": "autothemebytime.value == true"
+      },
+      "dark": {
+        "order": 5,
         "text": "暗色主题",
         "type": "bool",
-        "value": false
+        "value": false,
+        "condition": "autothemebytime.value == false"
       },
       "quality": {
-        "order": 3,
+        "order": 6,
         "text": "画质",
         "type": "combo",
         "value": "high",
@@ -73,7 +98,7 @@
         ]
       },
       "glass": {
-        "order": 4,
+        "order": 7,
         "text": "玻璃",
         "type": "combo",
         "value": "classic",
@@ -97,7 +122,7 @@
         ]
       },
       "rhythm": {
-        "order": 5,
+        "order": 8,
         "text": "音乐律动",
         "type": "combo",
         "value": "wave",
@@ -121,101 +146,101 @@
         ]
       },
       "rhythmstrength": {
-        "order": 6, "text": "律动幅度（%）",
+        "order": 9, "text": "律动幅度（%）",
         "type": "slider", "min": 0, "max": 200, "value": 100
       },
       "rhythmrange": {
-        "order": 7, "text": "律动范围（中心到全场）",
+        "order": 10, "text": "律动范围（中心到全场）",
         "type": "slider", "min": 10, "max": 100, "value": 76
       },
       "media": {
-        "order": 8,
+        "order": 11,
         "text": "显示系统媒体信息",
         "type": "bool",
         "value": true
       },
       "history": {
-        "order": 9,
+        "order": 12,
         "text": "保留本次运行内最近播放的曲目",
         "type": "bool",
         "value": true
       },
       "hud": {
-        "order": 10,
+        "order": 13,
         "text": "显示档案文字与时钟",
         "type": "bool",
         "value": true
       },
       "controls": {
-        "order": 11,
+        "order": 14,
         "text": "显示交互按钮",
         "type": "bool",
         "value": false
       },
       "marginleft": {
-        "order": 12,
+        "order": 15,
         "text": "左侧图标留白（屏宽 %）",
         "type": "slider", "min": 0, "max": 28, "value": 6
       },
       "marginright": {
-        "order": 13,
+        "order": 16,
         "text": "右侧图标留白（屏宽 %）",
         "type": "slider", "min": 0, "max": 28, "value": 0
       },
       "mousefollow": {
-        "order": 14, "text": "鼠标跟随与悬停抬升",
+        "order": 17, "text": "鼠标跟随与悬停抬升",
         "type": "bool", "value": true
       },
       "mousedrag": {
-        "order": 15, "text": "拖动、滚轮翻阅和模型旋转",
+        "order": 18, "text": "拖动、滚轮翻阅和模型旋转",
         "type": "bool", "value": false
       },
       "hdcover": {
-        "order": 16, "text": "档案袋进入和切歌时查高清封面（向网易云发送歌名和歌手）",
+        "order": 19, "text": "档案袋进入和切歌时查高清封面（向网易云发送歌名和歌手）",
         "type": "bool", "value": true
       },
       "idlewave": {
-        "order": 17, "text": "档案墙 · 待机自动起伏",
+        "order": 20, "text": "档案墙 · 待机自动起伏",
         "type": "bool", "value": true
       },
       "idleamount": {
-        "order": 18, "text": "档案墙 · 待机起伏幅度（%）",
+        "order": 21, "text": "档案墙 · 待机起伏幅度（%）",
         "type": "slider", "min": 0, "max": 180, "value": 100
       },
       "infinityrhythm": {
-        "order": 19, "text": "∞ 无限环 · 音乐律动",
+        "order": 22, "text": "∞ 无限环 · 音乐律动",
         "type": "bool", "value": false
       },
       "ringidle": {
-        "order": 20, "text": "双环特写 · 待机缓转",
+        "order": 23, "text": "双环特写 · 待机缓转",
         "type": "bool", "value": true
       },
       "tourminutes": {
-        "order": 21, "text": "自动巡展 · 每幕时长（分）",
+        "order": 24, "text": "自动巡展 · 每幕时长（分）",
         "type": "slider", "min": 1, "max": 60, "value": 1
       },
       "tourrandom": {
-        "order": 22, "text": "自动巡展 · 随机顺序与时长（设定值的 75%–125%，至少 1 分钟）",
+        "order": 25, "text": "自动巡展 · 随机顺序与时长（设定值的 75%–125%，至少 1 分钟）",
         "type": "bool", "value": false
       },
       "corefollow": {
-        "order": 23, "text": "机芯与双环 · 轻微跟随鼠标",
+        "order": 26, "text": "机芯与双环 · 轻微跟随鼠标",
         "type": "bool", "value": true
       },
       "detailtilt": {
-        "order": 24, "text": "档案袋 · 卡片随鼠标左右倾斜",
+        "order": 27, "text": "档案袋 · 卡片随鼠标左右倾斜",
         "type": "bool", "value": true
       },
       "infinitylabels": {
-        "order": 25, "text": "∞ 无限环 · 间歇显示部门引线与介绍",
+        "order": 28, "text": "∞ 无限环 · 间歇显示部门引线与介绍",
         "type": "bool", "value": true
       },
       "infinityfollow": {
-        "order": 26, "text": "∞ 无限环 · 随鼠标轻微倾斜",
+        "order": 29, "text": "∞ 无限环 · 随鼠标轻微倾斜",
         "type": "bool", "value": false
       },
       "detailnotes": {
-        "order": 27, "text": "档案袋 · 左侧小字动画与标记线",
+        "order": 30, "text": "档案袋 · 左侧小字动画与标记线",
         "type": "bool", "value": false
       }
     }

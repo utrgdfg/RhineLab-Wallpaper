@@ -59,8 +59,12 @@ const folder=process.env.RHINE_CAPTURE
     }
     await capture('archive',4600)
     assert.ok(await p.isHidden('#inspect')&&await p.isHidden('#prev')&&await p.isVisible('#clock'))
-    assert.ok(await p.evaluate(()=>document.body.matches('.clean.follow:not(.night):not(.drag)')))
+    const expectedNight=await p.evaluate(()=>{const h=new Date().getHours();return h<7||h>=19})
+    assert.ok(await p.evaluate(n=>document.body.matches('.clean.follow:not(.drag)')&&document.body.classList.contains('night')===n,expectedNight))
     assert.equal(await p.evaluate(()=>document.body.style.getPropertyValue('--left')),'8vw')
+    // Switch to manual day mode so the amber-insert pixel tracker runs in its expected lighting.
+    await p.evaluate(()=>wallpaperPropertyListener.applyUserProperties({autothemebytime:{value:false},dark:{value:false}}))
+    await wait(1400)
     await p.evaluate(()=>configure('controls',true))
     for(const sel of ['.wordmark','#prev','#inspect','nav.tools'])
       assert.ok((await p.locator(sel).boundingBox()).x>152,sel)
@@ -269,8 +273,10 @@ const folder=process.env.RHINE_CAPTURE
     assert.ok((await p.textContent('#viewer-title')).startsWith('ARCHIVE'))
     await p.evaluate(()=>configure('media',true))
     await click('[data-viewer=close]');await wait(1300)
+    const wasNight=await p.evaluate(()=>document.body.classList.contains('night'))
     await click('#theme');await capture('dark',2000)
-    assert.ok(await p.locator('body.night #scene.is-dark').count())
+    assert.equal(await p.evaluate(()=>document.body.classList.contains('night')),!wasNight)
+    assert.equal(await p.evaluate(()=>document.querySelector('#scene').classList.contains('is-dark')),!wasNight)
     assert.ok(!await p.getAttribute('#art','src'))
     await p.evaluate(()=>{
       const tile=document.createElement('canvas')

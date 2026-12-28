@@ -59,7 +59,7 @@ export function themeMaterial(material: THREE.Material, name: string, instanced 
     // In the model viewer the polymer tint also filters the actual rings
     // behind the frosted front. The shelf has its own smoked-glass response.
     const polymerTint = resin
-      ? "mix(rhineDarkSurface, vec3(0.92, 0.96, 0.97), glassRevealAtHeight(archiveClarity, vArchiveHeight))"
+      ? "mix(rhineDarkSurface, vec3(0.84, 0.92, 0.97), glassRevealAtHeight(archiveClarity, vArchiveHeight))"
       : "mix(vec3(.46,.575,.68), vec3(.84,.923,.98), glassRevealAtHeight(archiveClarity, vArchiveHeight))";
     const dark = printed
       ? "mix(vec3(0.023, 0.032, 0.037), vec3(0.78, 0.78, 0.71), 1.0 - smoothstep(0.12, 0.65, dot(diffuseColor.rgb, vec3(.2126,.7152,.0722))))"
@@ -132,7 +132,10 @@ export function themeMaterial(material: THREE.Material, name: string, instanced 
         // transmitted details, direct highlights and the clearcoat intact.
         shader.fragmentShader = shader.fragmentShader.replace(
           "#include <aomap_fragment>", `#include <aomap_fragment>
-          reflectedLight.indirectSpecular *= mix(vec3(1.), vec3(.105,.215,.34), rhineTheme * archiveProfile);`);
+          ${resin
+            ? `vec3 coolSpec = mix(vec3(.42,.56,.72), vec3(.105,.215,.34), archiveProfile);
+          reflectedLight.indirectSpecular *= mix(vec3(1.), coolSpec, rhineTheme * max(archiveProfile, 1.0 - rackGlass));`
+            : `reflectedLight.indirectSpecular *= mix(vec3(1.), vec3(.105,.215,.34), rhineTheme * archiveProfile);`}`);
       }
       // Sample the mould in object space. The bevel should catch a softbox
       // reflection as the camera moves, while the lower wall absorbs amber.
@@ -197,10 +200,12 @@ export function themeMaterial(material: THREE.Material, name: string, instanced 
           float softbox=smoothstep(-.58,-.34,u)*(1.-smoothstep(-.34,-.29,u));
           float line=exp(-68.*abs(u+.262));
           float scan=4.*reveal*(1.-reveal);
+          float revealFront=archiveClarity>.001 ? clamp(reveal/archiveClarity,0.,1.) : 0.;
+          float frontBand=4.*revealFront*(1.-revealFront)*4.*archiveClarity*(1.-archiveClarity);
           float outerShadow=smoothstep(.012,.045,mouldEdge)*(1.-smoothstep(.046,.125,mouldEdge));
           outgoingLight *= 1.-reveal*day*(.38*bevel+.053+.28*seal+.14*outerShadow);
           outgoingLight += vec3(.99,.96,.93)*(.2*lip+.11*line+.056*softbox)*(.45+.55*reveal)*mix(.22,1.,day);
-          outgoingLight += vec3(.16,.106,.061)*scan;
+          outgoingLight += vec3(.16,.106,.061)*scan*day + vec3(.024,.052,.082)*frontBand*rhineTheme;
           // The translucent profile carries a second, recessed diffusion
           // plate. Keep its white border clear of the honeycomb etch.
           vec2 uv=vec2(vMould.x*.2+.5,h);
@@ -240,6 +245,16 @@ export function themeMaterial(material: THREE.Material, name: string, instanced 
             float shoulderGlint=pow(abs(2.*thicknessBand-1.),4.);
             smoke+=gap*vec3(.145,.16,.179)*(.43+.51*clearMargin()+.73*bevel);
             smoke+=shoulderGlint*abs(slabNormal.x)*.18*(vec3(.024,.033,.048)+gap*vec3(.081,.093,.116));
+            ${name === "Frosted_Polymer" && !instanced ? `
+            float airFrost=(1.-reveal)*(1.-archiveProfile)*(1.-rackGlass)*rhineTheme;
+            if(airFrost>.001){
+              vec3 frostedBase=physicalGlass/(1.+physicalGlass*4.5)*vec3(.56,.65,.70)
+                +vec3(.020,.031,.044)*(.85+.30*h)
+                +vec3(.058,.080,.100)*(bevel*.38+rimLight*.52+.14*edgeCatch)
+                +vec3(.125,.188,.255)*(.048+.065*edgeCatch+.075*strip);
+              outgoingLight=mix(outgoingLight,frostedBase,airFrost);
+            }
+            ` : ""}
             outgoingLight=mix(outgoingLight,mix(smoke,physicalGlass,day),rackGlass);
           #endif
         ` : ""}

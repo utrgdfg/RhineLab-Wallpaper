@@ -20,6 +20,7 @@ import {createMedia,createShelf,origin,serial,rows} from './media.mjs'
 import {sheetArtwork} from './cover.mjs'
 import {createTour} from './tour.mjs'
 import {createThemeSweep} from './theme-transition.ts'
+import {createThemeSchedule} from './theme-schedule.mjs'
 
 const $=s=>document.querySelector(s)
 const host=$('#scene'), app=$('#archive'), status=$('#status'), opening=$('.opening')
@@ -68,6 +69,8 @@ for(const roll of axis.querySelectorAll('.tick-roll'))roll.after(roll.cloneNode(
 const artwork=sheetArtwork(art)
 const specs=project.general.properties
 const prefs=Object.fromEntries(Object.entries(specs).map(([k,v])=>[k,v.value]))
+const themeSchedule=createThemeSchedule()
+let activeDark=themeSchedule.resolve(prefs,new Date())
 // Start the fallback clock alongside the model, not after all GL work.
 let acceptTheme
 const firstTheme=new Promise(resolve=>{acceptTheme=resolve})
@@ -314,7 +317,7 @@ function show(mode,direct=false,keepDetail=false){
     }
   }
   if(!viewer.isOpen){
-    viewer.setTheme(+prefs.dark,true)
+    viewer.setTheme(+activeDark,true)
     viewer.setMouseDrag(prefs.mousedrag)
     viewer.setCoreFollow(prefs.corefollow)
     viewer.setInfinityFollow(prefs.infinityfollow)
@@ -380,10 +383,32 @@ function finishIntro(){
   host.inert=false
   tour.schedule(activeTime,prefs,true)
 }
+function applyDark(nextDark,{instant=false,persist=false}={}){
+  const changed=nextDark!==activeDark
+  activeDark=nextDark
+  document.body.classList.toggle('night',activeDark)
+  host.classList.toggle('is-dark',activeDark)
+  $('#theme').textContent=activeDark?'亮色':'暗色'
+  if(persist||changed){
+    const tint=activeDark?'night':'day'
+    if(status.dataset.tint!==tint){
+      status.dataset.tint=tint
+      try{localStorage.setItem(tintKey,tint)}catch{}
+    }
+  }
+  if(!ready)return
+  scene.setTheme(activeDark,instant)
+  viewer?.setTheme(+activeDark,instant)
+  if(changed&&!instant){
+    themeSweep.trigger(activeDark,viewer?.activeStudy==='infinity'?0.62:0.94,false)
+  }else if(instant){
+    themeSweep.clear()
+  }
+  scene.invalidate()
+}
 function configure(changes,init=false){
   if(!changes||typeof changes!=='object')return
   const previousMode=prefs.mode
-  const previousDark=prefs.dark
   for(const [key,property] of Object.entries(changes)){
     const spec=Object.hasOwn(specs,key)&&specs[key]
     if(!spec||!property)continue
@@ -392,20 +417,23 @@ function configure(changes,init=false){
       if(Number.isFinite(value))prefs[key]=Math.min(spec.max,Math.max(spec.min,value))
     }else if(spec.type==='bool'?typeof value==='boolean':spec.options.some(o=>o.value===value))prefs[key]=value
   }
-  document.body.classList.toggle('night',prefs.dark)
-  if(init||typeof changes.dark?.value==='boolean'){
-    if(typeof changes.dark?.value==='boolean'){
-      const tint=prefs.dark?'night':'day'
-      if(status.dataset.tint!==tint){
-        status.dataset.tint=tint
-        try{localStorage.setItem(tintKey,tint)}catch{}
-      }
-    }
+  const scheduleChanged=Boolean(changes.autothemebytime||changes.daystart||changes.nightstart)
+  const darkPropChanged=typeof changes.dark?.value==='boolean'
+  if(scheduleChanged){
+    themeSchedule.clearOverride()
+  }else if(darkPropChanged&&prefs.autothemebytime){
+    themeSchedule.setManualOverride(prefs.dark,prefs,new Date())
+  }else if(darkPropChanged&&!prefs.autothemebytime){
+    themeSchedule.clearOverride()
+  }
+  const themeTouched=init||darkPropChanged||scheduleChanged
+  if(themeTouched){
+    const nextDark=themeSchedule.resolve(prefs,new Date())
     clearTimeout(themeTimeout)
     document.body.classList.add('theme-ready')
     acceptTheme()
+    applyDark(nextDark,{instant:init||!!boot||reducedMotion.matches,persist:true})
   }
-  host.classList.toggle('is-dark',prefs.dark)
   document.body.classList.toggle('follow',prefs.mousefollow)
   document.body.classList.toggle('drag',prefs.mousedrag)
   if(changes.marginleft||changes.marginright)resize()
@@ -414,7 +442,6 @@ function configure(changes,init=false){
     axis.querySelector('.axis-ticks').hidden=!prefs.detailnotes
   }
   document.body.classList.toggle('clean',!prefs.controls)
-  $('#theme').textContent=prefs.dark?'亮色':'暗色'
   if(changes.mode&&previousMode!==prefs.mode)restoreView=null
   if(changes.media&&!prefs.media){
     sessionEnded=true
@@ -427,17 +454,6 @@ function configure(changes,init=false){
     viewer?.setMouseDrag(prefs.mousedrag)
   }
   if(init||changes.detailtilt)scene.setDetailTilt(prefs.detailtilt)
-  if(init||changes.dark){
-    const instantTheme=init||!!boot||reducedMotion.matches
-    const darkChanged=!init&&typeof changes.dark?.value==='boolean'&&prefs.dark!==previousDark
-    scene.setTheme(prefs.dark,instantTheme)
-    viewer?.setTheme(+prefs.dark,instantTheme)
-    if(darkChanged&&!instantTheme){
-      themeSweep.trigger(prefs.dark,viewer?.activeStudy==='infinity'?0.62:0.94,false)
-    }else if(instantTheme){
-      themeSweep.clear()
-    }
-  }
   if(changes.corefollow)viewer?.setCoreFollow(prefs.corefollow)
   if(changes.infinityfollow)viewer?.setInfinityFollow(prefs.infinityfollow)
   if(init||changes.quality){
@@ -471,6 +487,10 @@ function pause(){
   scene?.setPaused(stopped())
   axis.classList.toggle('paused',stopped())
   if(!stopped()&&ready){
+    if(prefs.autothemebytime&&!boot){
+      const scheduled=themeSchedule.resolve(prefs,new Date())
+      if(scheduled!==activeDark)applyDark(scheduled,{instant:reducedMotion.matches,persist:true})
+    }
     if(pending)syncMedia()
     else if(detail)paintSheet()
     scene.invalidate()
@@ -536,7 +556,13 @@ function tick(){
     if(next)show(next)
   }
   const clock=new Date().toTimeString().slice(0,5)
-  if(clock!==lastClock)$('#clock').textContent=lastClock=clock
+  if(clock!==lastClock){
+    $('#clock').textContent=lastClock=clock
+    if(prefs.autothemebytime&&!boot){
+      const scheduled=themeSchedule.resolve(prefs,new Date())
+      if(scheduled!==activeDark)applyDark(scheduled,{instant:reducedMotion.matches,persist:true})
+    }
+  }
   const active=bands.activity>.01
   if(afterClose&&!viewer?.isOpen)show(afterClose.mode,false,afterClose.keepDetail)
   if(viewer?.isOpen){
@@ -652,7 +678,14 @@ $('#inspect').onclick=()=>inspect(true)
 $('#back').onclick=()=>inspect(false)
 $('#intro').onclick=intro
 $('#current').onclick=()=>select(current)
-$('#theme').onclick=()=>configure({dark:{value:!prefs.dark}})
+$('#theme').onclick=()=>{
+  if(prefs.autothemebytime){
+    const next=themeSchedule.setManualOverride(!activeDark,prefs,new Date())
+    applyDark(next,{instant:!!boot||reducedMotion.matches,persist:true})
+  }else{
+    configure({dark:{value:!prefs.dark}})
+  }
+}
 $('#prev').onclick=()=>navigate('row',-1)
 $('#next').onclick=()=>navigate('row',1)
 document.addEventListener('click',event=>{

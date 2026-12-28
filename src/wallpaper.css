@@ -274,7 +274,8 @@ main:not(.profile) #progress{margin:0}
 }
 .loop-labels .section-corner{fill:#fff}
 .night .loop-labels{opacity:.9;color:#d9e7f0}
-.night .loop-labels .section-corner,.night .loop-labels circle{fill:var(--accent)}
+.night .loop-labels .section-corner{fill:var(--accent)}
+.night .loop-labels circle{fill:#9ab8cc;opacity:.85}
 .night .loop-labels path:not(.section-corner){stroke:#7a9bb3;opacity:.78}
 .night .loop-labels rect{fill:rgba(25,46,64,.9);stroke:rgba(148,188,214,.48);stroke-width:.95}
 .night .loop-labels .section-code{fill:var(--accent)}
