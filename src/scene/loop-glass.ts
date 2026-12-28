@@ -36,6 +36,7 @@ const optics=`
   uniform mat4 projectionMatrix;
   #ifndef REAR
     uniform sampler2D behind,stamps;
+    uniform float roomCoverage;
     vec3 readStack(vec2 uv){
       vec4 stack=texture2D(behind,uv);
       float tau=stack.a/packing;
@@ -159,6 +160,13 @@ const optics=`
       float rlT=rlN*2.-1.;
       rlT=sign(rlT)*(1.-sqrt(1.-abs(rlT)));
       gl_FragColor.rgb=clamp(gl_FragColor.rgb+rlT*(.75/255.),0.,1.);
+      // A barely visible rear sleeve must not paint a solid room-coloured
+      // silhouette. Composite the stack over the last scene, premultiplied.
+      if(roomCoverage<1.){
+        float stackDepth=optical+texture2D(behind,uv).a/packing;
+        float opacity=1.-(1.-roomCoverage)*exp(-2.6*stackDepth)*(1.-plate*near*amount*print);
+        gl_FragColor*=opacity;
+      }
     #endif
   }`
 
@@ -188,7 +196,7 @@ export function createLoop(){
   geometry.setAttribute('reveal',new THREE.InstancedBufferAttribute(new Float32Array(LOOP_FILES),1))
   const glass=new THREE.ShaderMaterial({vertexShader,fragmentShader:optics,
     uniforms:{stamps:{value:null},nearest:{value:null},behind:{value:null},resolution:{value:new THREE.Vector2()},
-      room:{value:new THREE.Color()},frame:{value:0},spin:{value:0},packing:{value:1},dark:{value:0}}})
+      room:{value:new THREE.Color()},roomCoverage:{value:1},frame:{value:0},spin:{value:0},packing:{value:1},dark:{value:0}}})
   const mesh=new THREE.InstancedMesh(geometry,glass,LOOP_FILES)
   mesh.frustumCulled=false
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -239,7 +247,7 @@ export class LoopGlass {
     this.nearest.setSize(1,1)
     this.behind.setSize(1,1)
   }
-  render(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.Camera,mesh:ReturnType<typeof createLoop>){
+  render(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.Camera,mesh:ReturnType<typeof createLoop>,roomCoverage=1){
     const u=mesh.material.uniforms
     const {x,y}=renderer.getDrawingBufferSize(u.resolution.value)
     this.nearest.setSize(x,y)
@@ -259,7 +267,10 @@ export class LoopGlass {
       renderer.render(scene,camera)
       renderer.setRenderTarget(previous)
       scene.overrideMaterial=null
-      scene.background=u.room.value
+      // The gaps between sleeves show the outgoing view until the bank fills the lens.
+      u.roomCoverage.value=roomCoverage
+      if(roomCoverage<1)renderer.setClearColor(u.room.value,roomCoverage)
+      else scene.background=u.room.value
       renderer.render(scene,camera)
     }finally{
       scene.overrideMaterial=override

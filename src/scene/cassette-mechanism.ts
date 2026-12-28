@@ -181,12 +181,14 @@ function leader(parent:THREE.Group,outside:Rail,inside:Rail,stock:THREE.Material
   }
 }
 
-// Folded orange stock crosses the lower drive flange, then climbs over
-// the drum. The two short creases at the inlet must stay straight.
+// Both arcs meet with a horizontal tangent at the shoulder. Ease the height
+// change across the whole bend so the highlight follows the silhouette.
 function supply(){
-  const arc=rail([[-48,403,72],[-10,406,72],[50,403,72],[120,389,72],[189,360,72],
-    [249,319,71],[295,267,71],[337,185,70],[357,96,70],[347,3,73]]);
-  const path=[point(-219,313,136),point(-126,381,121),...arc.getPoints(88)];
+  const bend=new THREE.CurvePath<THREE.Vector3>();
+  const join=point(3,406,72);
+  bend.add(new THREE.CubicBezierCurve3(point(-219,313,136),point(-158,371,112),point(-86,406,72),join));
+  bend.add(new THREE.CubicBezierCurve3(join,point(207,406,72),point(398,238,68),point(347,3,73)));
+  const path=bend.getSpacedPoints(112);
   const vertices:number[]=[],indices:number[]=[];
   const center=point(-6.64,22.96,70);
   for(const [i,p] of path.entries()){

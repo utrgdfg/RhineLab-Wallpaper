@@ -1,6 +1,7 @@
 // Endless records. Real-time adaptation of LBEILC's helical, rail, dolly,
 // serials and extraction algorithms (MIT, see THIRD_PARTY_NOTICES.md).
 import * as THREE from 'three'
+import type {SpindleShot} from './study-passage'
 
 export const LOOP_FILES=142, START=5286, STOP=5416
 const tau=2*Math.PI, rad=tau/360, {sin,cos,sqrt,min,max}=Math
@@ -238,73 +239,64 @@ export class LoopFlight {
   private lens=0
   private sx=0
   private sy=0
-  private hero=-1
-  private facing=new THREE.Quaternion()
-  private target=new V()
-  private origin=new V()
-  private goalScale=new V()
+  private neutral=new THREE.Quaternion()
+  private face=new THREE.Quaternion(1,0,0,0)
+  private eye=new V(0,0,16)
 
-  // Work in the current film lens, including an interrupted crane, zoom,
-  // or a manually rotated loop. Lock the sleeve and its visible side once.
-  extract(loop:THREE.InstancedMesh,t:number,span:number){
-    if(t<=0){this.hero=-1;return}
-    const camera=this.camera, pose=this.pose
-    camera.updateMatrixWorld()
-    const levels=loop.geometry.getAttribute('reveal') as THREE.InstancedBufferAttribute
-    if(this.hero<0){
-      let best=Infinity
-      for(let j=0;j<loop.count;j++){
-        if(levels.getX(j)<.01)continue
-        loop.getMatrixAt(j,matrix)
-        u.setFromMatrixPosition(matrix).applyMatrix4(camera.matrixWorldInverse)
-        const depth=-u.z
-        if(depth<=camera.near)continue
-        u.applyMatrix4(camera.projectionMatrix)
-        v.setFromMatrixColumn(matrix,2).normalize().transformDirection(camera.matrixWorldInverse)
-        const score=u.x*u.x+u.y*u.y+.18*(1-Math.abs(v.z))+.033*depth+.5*(1-levels.getX(j))
-        if(score<best){best=score;this.hero=j}
-      }
-      if(this.hero<0)return
-      loop.getMatrixAt(this.hero,matrix)
-      matrix.premultiply(camera.matrixWorldInverse).decompose(this.origin,this.facing,this.goalScale)
-      // The jacket has two usable faces. Present the nearer one and avoid
-      // a needless half-turn around the spindle.
-      q.copy(this.facing)
-      const k=[q.x,q.y,q.z,q.w].map(Math.abs)
-      const side=k.indexOf(Math.max(...k))
-      this.facing.set(+(side===0),+(side===1),+(side===2),+(side===3))
-    }
-    const travel=ease(t,0,.97)
-    const turn=THREE.MathUtils.smootherstep(t,.04,.82)
+  // Only the projected camera returns from a user's orbit. Leave navigation
+  // and the live entrance lens intact. The rack reaches the lens at 5321.
+  extract(loop:THREE.InstancedMesh,t:number,shot?:SpindleShot){
+    if(!shot||t<=0)return
+    const camera=this.camera
+    const home=THREE.MathUtils.smootherstep(t,0,.38)
+    camera.position.lerp(this.eye,home)
+    camera.quaternion.slerp(this.neutral,home)
+    if(t<=.515)return
+
+    // Leaf 110 is on the near rail of the original rising bank. Slip this
+    // one file out along its short axis before turning towards the lens.
+    const index=110,pose=this.pose
+    loop.getMatrixAt(index,matrix)
+    matrix.decompose(pose.position,pose.quaternion,pose.scale)
+    const slide=THREE.MathUtils.smootherstep(t,.535,.91)
+    const turn=THREE.MathUtils.smootherstep(t,.615,.925)
+    const follow=THREE.MathUtils.smootherstep(t,.515,.91)
     const m=camera.projectionMatrix.elements
+    const d0=this.eye.z-pose.position.z
+    const x=m[0]*pose.position.x/d0-m[8],y=m[5]*pose.position.y/d0-m[9]
+    pose.position.x+=6.8*slide
+    pose.position.y+=1.7*slide+.42*sin(Math.PI*slide)
+    pose.position.z+=.72*slide
+    q.setFromAxisAngle(axis.set(0,0,1),shot.bank).multiply(this.face)
+    pose.quaternion.slerp(q,turn)
+    pose.scale.lerp(u.set(5/96.8,3.7/69.1,.33/3.59),THREE.MathUtils.smootherstep(t,.73,.925))
+    pose.updateMatrix()
+    loop.setMatrixAt(index,pose.matrix)
+
+    // Follow the moving centre continuously. By the overlap both cameras
+    // see the same cassette, at the same distance, angle and image scale.
+    const ox=m[8]*(1-follow),oy=m[9]*(1-follow)
+    const distance=lerp(d0,shot.distance,follow)
+    const span=lerp(2*d0/m[5],shot.span,follow)
+      +.30*sin(Math.PI*THREE.MathUtils.smootherstep(t,.68,.925))
+    // Track the centre in film coordinates. Interpolating world positions
+    // alone throws the top corner out of frame during the banking turn.
+    const arc=sin(Math.PI*follow)
+    const cx=(x+m[8])*(1-follow)+.20*arc
+    const cy=(y+m[9])*(1-follow)+.065*arc
+    camera.position.set(pose.position.x-cx*span*camera.aspect/2,
+      pose.position.y-cy*span/2+shot.aimY*follow,pose.position.z+distance)
+    camera.fov=2*Math.atan(span/(2*distance))/rad
+    camera.updateProjectionMatrix()
+    m[8]=ox;m[9]=oy
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    const levels=loop.geometry.getAttribute('reveal') as THREE.InstancedBufferAttribute
+    const release=THREE.MathUtils.smootherstep(t,.69,.89)
+    const rearRelease=THREE.MathUtils.smootherstep(t,.57,.75)
     for(let j=0;j<loop.count;j++){
-      if(levels.getX(j)<=0&&j!==this.hero)continue
-      loop.getMatrixAt(j,matrix)
-      matrix.premultiply(camera.matrixWorldInverse).decompose(pose.position,pose.quaternion,pose.scale)
-      if(j===this.hero){
-        const start=pose.position
-        const depth=Math.max(.25,Math.min(8,-this.origin.z*.57))
-        const size=2*depth/(m[5]*span)
-        this.target.set(depth*m[8]/m[0],depth*m[9]/m[5]-.06*size,-depth)
-        start.lerp(this.target,travel)
-        start.y+=size*.32*sin(Math.PI*travel)
-        pose.quaternion.slerp(this.facing,turn)
-        this.goalScale.set(5/96.8,3.7/69.1,.33/3.59).multiplyScalar(size)
-        pose.scale.lerp(this.goalScale,travel)
-        levels.setX(j,lerp(levels.getX(j),1,turn))
-      }else{
-        // The remaining sleeves drift past the lens in two banks. They
-        // retain their spacing, surface reflections and live rotation.
-        const delay=.09*(1+cos(tau*(j-this.hero)/LOOP_FILES))
-        const leave=THREE.MathUtils.smootherstep(t,delay,.91)
-        pose.position.x*=1+.42*leave
-        pose.position.y*=1+.22*leave
-        pose.position.z-=leave*Math.abs(pose.position.z)*.19
-        pose.rotateY(.28*leave)
-        levels.setX(j,levels.getX(j)*(1-leave))
-      }
-      pose.updateMatrix()
-      loop.setMatrixAt(j,matrix.multiplyMatrices(camera.matrixWorld,pose.matrix))
+      if(j===index)continue
+      const rear=j>=38&&j<=86
+      levels.setX(j,levels.getX(j)*(1-(rear?rearRelease:release)))
     }
     levels.needsUpdate=true
     loop.instanceMatrix.needsUpdate=true

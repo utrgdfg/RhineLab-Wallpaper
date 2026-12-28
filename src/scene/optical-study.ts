@@ -4,17 +4,26 @@ import {createLoop,LoopGlass} from "./loop-glass";
 import {MusicCurve,type MusicBands} from "./archive-play-motion";
 
 import {sampleCurve} from "./decryption";
+import {rewindTime,type SpindleShot} from "./study-passage";
+
+// Walk the original entrance backwards. Slow down on the fast bend,
+// accelerate on the straight run, then ride onto the near rack.
+const rewind=[
+  [0,STOP],[.077,5402],[.14,5394],[.205,5387],[.29,5374],
+  [.39,5354],[.47,5340],[.55,5330],[.62,5324],[.73,5321]
+] as const;
 
 // Measured drive centre on a 1920×1080 gate, pitch, spindle azimuth and
 // image scale. Adapted from RhineLabFilm's turntable study (LBEILC, MIT).
 const poses=[
   [1050,747,598,0,0,1],
   [1088,756,587,0,0,1],[1100,717,537,9,3,1.055],[1110,705,443,23.7,8.38,1.086],
-  [1120,732,425,39.4,14.1,1.08],[1130,764,491,51,19,1.05],[1140,773,524,53.85,21.75,1.034],
-  [1160,759,486,53.85,26.49,1.03],[1190,779,463,53.85,36.58,1.022],
-  [1220,811,435,53.85,49.19,1.013],[1250,856,413,53.85,63.48,1.005],
-  [1280,901,389,53.85,77.1,.994],[1300,916,384,53.85,81.6,.984]
+  [1120,732,425,36,14.1,1.08],[1130,754,473,43,19,1.05],[1140,758,498,46,22,1.034],
+  // The two spindles already sit 19.4° apart from horizontal in model space.
+  // Settle just past that axis, with the side walls still in view.
+  [1160,725,516,48,25.6,1.016],[1190,700,522,48.5,27,1.006]
 ];
+const tableEnd=poses[poses.length-1][0];
 const curves=[1,2,3,4,5].map(i=>poses.map(row=>[row[0],row[i]] as const));
 // Keep the sensor fit live after the table stops and during manual orbit.
 // Fitting via radius instead would retain the previous monitor's framing.
@@ -94,6 +103,11 @@ export class OpticalStudy {
   private shot=START;
   private spin=0;
   private ripple=new MusicCurve();
+  // If the entrance is interrupted near the pick-up point, skip the
+  // already covered part of the approach, keeping the lift at full length.
+  get rewindStart(){
+    return .48*(1-unit(Math.abs(this.shot-5321)/64))
+  }
   get crossing(){return this.mode==="infinity" && this.shot>=STOP && this.elapsed>7.2}
   // Use the same film lens as renderLoop, including user orbit and zoom.
   projectLeaf(index:number,point:THREE.Vector3){
@@ -113,12 +127,22 @@ export class OpticalStudy {
     this.glass=new LoopGlass(renderer,this.leaves);
     this.glass.prepare(renderer,this.scene,camera,this.leaves);
   }
-  renderLoop(renderer:THREE.WebGLRenderer,camera:THREE.PerspectiveCamera,take=0,span=1){
+  renderLoop(renderer:THREE.WebGLRenderer,camera:THREE.PerspectiveCamera,take=0,shot?:SpindleShot,incoming=1){
     if(!this.leaves?.visible)return;
     this.glass??=new LoopGlass(renderer,this.leaves);
     const lens=this.flight.project(camera);
-    this.flight.extract(this.leaves,take,span);
-    this.glass.render(renderer,this.scene,lens,this.leaves);
+    this.flight.extract(this.leaves,take,shot);
+    if(incoming<1){
+      // Leave the native flight clock running. Bring the first bank down
+      // into frame on its existing diagonal and meet its lens at rest.
+      const lead=1-unit(.15+incoming/.99);
+      lens.translateZ(.64*lead);
+      lens.rotateZ(-.19*lead);
+      lens.projectionMatrix.elements[8]-=1.25*lead;
+      lens.projectionMatrix.elements[9]-=.94*lead;
+      lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
+    }
+    this.glass.render(renderer,this.scene,lens,this.leaves,unit((incoming-.36)/.48));
   }
   mode:StudyMode="case";
   private elapsed=0;
@@ -172,29 +196,39 @@ export class OpticalStudy {
     }
     if(this.leaves)this.leaves.visible=mode==="infinity";
   }
-  update(dt:number,camera:THREE.PerspectiveCamera,target:THREE.Vector3,dark:number,reduced:boolean,music?:MusicBands,open=1){
+  update(dt:number,camera:THREE.PerspectiveCamera,target:THREE.Vector3,dark:number,reduced:boolean,music?:MusicBands,open=1,take=0){
     if(this.mode==="case")return;
     if(reduced && this.follow)this.elapsed=10;
     else if(!reduced)this.elapsed+=dt;
     const t=this.elapsed;
     this.grid.material.uniforms.theme.value=dark;
     if(this.leaves?.visible){
-      if(this.follow){
+      if(take<=0&&this.follow){
         const frame=START+t*25;
         this.shot=Math.min(STOP,frame);
         this.spin=reduced?0:-Math.max(0,frame-STOP)*2*Math.PI/250;
         if(this.shot>=STOP)this.follow=false;
-      }else if(!reduced && this.shot>=STOP)this.spin-=dt*2*Math.PI/10;
+      }else if(take<=0 && !reduced && this.shot>=STOP)this.spin-=dt*2*Math.PI/10;
       const settled=this.shot>=STOP && !reduced;
-      const levels=this.ripple.update(settled ? music : undefined,dt);
-      this.flight.update(this.leaves,this.shot,this.spin,settled ? levels : undefined);
+      const levels=this.ripple.update(settled && take<=0 ? music : undefined,dt);
+      let frame=this.shot, spin=this.spin;
+      if(take>0){
+        // A switch during entry continues from the visible frame. A half
+        // turn of the unprinted stock is optically equivalent.
+        const start=this.rewindStart;
+        const run=sampleCurve(rewind,start)-5321;
+        frame=5321+(frame-5321)*(sampleCurve(rewind,take)-5321)/run;
+        const carry=spin-Math.round(spin/Math.PI)*Math.PI;
+        spin=(carry-take*rewindTime*2*Math.PI/10)*(1-unit(take/.31));
+      }
+      this.flight.update(this.leaves,frame,spin,settled ? levels : undefined);
       const u=this.leaves.material.uniforms;
       u.dark.value=dark;
-      u.frame.value=this.shot;
-      u.spin.value=this.spin;
+      u.frame.value=frame;
+      u.spin.value=spin;
       return;
     }
-    if(this.follow)this.tableFrame=Math.min(1300,1050+t*25);
+    if(this.follow)this.tableFrame=Math.min(tableEnd,1050+t*25);
     const frame=this.tableFrame;
     this.grid.material.uniforms.level.value=open*unit((frame-1090)/37);
     this.grid.material.uniforms.outline.value=open*unit((frame-1050)/27)*(1-unit((frame-1090)/42));
@@ -218,6 +252,6 @@ export class OpticalStudy {
     target.lerp(this.center,1-amount);
     this.offset.set(0,-sin,cos);
     camera.position.copy(this.start).lerp(this.offset.multiplyScalar(radius).add(target),amount);
-    if(frame===1300)this.follow=false;
+    if(frame===tableEnd)this.follow=false;
   }
 }

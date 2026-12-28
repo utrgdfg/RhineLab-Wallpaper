@@ -463,7 +463,7 @@ export class ModelViewer {
   }
 
   private advancePassage(dt:number) {
-    if (this.passage?.frame(dt)) {
+    if (this.passage?.frame(dt,this.study.rewindStart)) {
       this.clearPassage();
       if (this.closeAfterStudy) {
         this.closeAfterStudy = false;
@@ -839,10 +839,11 @@ export class ModelViewer {
     }
     // Start the study's lead-in with the face turn. Its first tilt then
     // overlaps the end of the dolly, without a stationary beat in between.
-    const studyDelta=taking && !this.study.crossing ? 0 : shot ? dt*(this.closing ? 1-shot.lock : shot.face) : dt;
+    const retracing=this.passage?.incoming!==undefined && this.passage.reversing;
+    const studyDelta=shot ? dt*(this.closing ? 1-shot.lock : shot.face) : retracing ? -dt : dt;
     const open=this.study.mode==="optics" ? 1-(shot?.lock??0) : 0;
     this.study.update(studyDelta,this.controlCamera,this.controls.target,this.themeAmount,this.reduced,
-      this.infinityRhythm ? this.accents : undefined,open);
+      this.infinityRhythm ? this.accents : undefined,open,taking ? this.passage!.take : 0);
     this.source?.mechanism.setExposure(open,open*this.study.inclination);
     this.root.classList.toggle("crossing",this.study.crossing);
     this.controls.update();
@@ -918,7 +919,7 @@ export class ModelViewer {
 
   private draw() {
     if(this.study.mode==="infinity"){
-      this.study.renderLoop(this.renderer,this.camera,this.passage?.take,this.spindleShot?.span);
+      this.study.renderLoop(this.renderer,this.camera,this.passage?.take,this.spindleShot,this.passage?.incoming);
       return;
     }
     this.pipeline.diffusion.enabled=false;

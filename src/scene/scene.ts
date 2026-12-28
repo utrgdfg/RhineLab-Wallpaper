@@ -3667,6 +3667,7 @@ export class ArchiveScene {
     this.camera.position.lerp(cameraPosition, cameraBlend);
     this.cameraAim.lerp(cameraAim, cameraBlend);
     this.camera.lookAt(this.cameraAim);
+    if(spindle?.bank)this.camera.rotateZ(-spindle.bank);
     const cameraMoving =
       (this.camera.position.x - prevCamX) ** 2 +
         (this.camera.position.y - prevCamY) ** 2 +

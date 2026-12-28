@@ -181,7 +181,7 @@ const path=require('node:path')
         assert.equal(await p.locator('#archive').evaluate(el=>el.style.transform),'')
         assert.equal(await p.locator('#hud').evaluate(el=>el.style.opacity),'')
         const root=p.locator('.model-viewer')
-        if(await root.count())assert.equal(await root.evaluate(el=>el.style.maskImage+el.style.opacity+el.style.clipPath),'')
+        if(await root.count())assert.equal(await root.evaluate(el=>el.style.maskImage+el.style.opacity+el.style.clipPath+el.style.backgroundColor+el.querySelector('.viewer-canvas').style.opacity),'')
       }
       // Euler circuit through all directed pairs, including both directions
       // of the in-scene extraction/filing shot.
@@ -201,7 +201,15 @@ const path=require('node:path')
           const internal=from==='optics'&&mode==='infinity'
           assert.equal(await p.locator('.study-plate').count(),internal?1:0)
           const clip=()=>p.locator(internal?'.viewer-canvas':'.model-viewer').evaluate(el=>el.style.clipPath)
-          if(from==='infinity'){
+          if(mode==='infinity'){
+            const gate=p.locator(internal?'.viewer-canvas':viewer)
+            await p.waitForFunction(selector=>document.querySelector(selector)?.style.opacity==='1',internal?'.viewer-canvas':viewer)
+            assert.equal(await rim.count(),0)
+            assert.equal(await clip(),'')
+            assert.equal(await gate.evaluate(el=>el.style.maskImage),'')
+            assert.equal(await p.locator(viewer).evaluate(el=>el.style.backgroundColor),'transparent')
+            assert.equal(await p.locator(internal?'.study-plate':'#archive').evaluate(el=>el.style.transform),'')
+          }else if(from==='infinity'){
             assert.equal(await rim.count(),0)
             assert.equal(await clip(),'')
             await p.waitForFunction(()=>Number(document.querySelector('.model-viewer').style.opacity)<.85)
@@ -209,7 +217,8 @@ const path=require('node:path')
             assert.equal(await p.locator('#archive').evaluate(el=>el.style.transform),'')
             assert.equal(await p.locator('#hud').evaluate(el=>el.style.opacity),'0')
             assert.equal(await p.locator(viewer).evaluate(el=>el.style.maskImage),'')
-          }else if(!internal&&key.includes('optics')){
+          }else{
+            assert.ok(key.includes('optics'))
             await p.waitForFunction(()=>{
               const a=Number(document.querySelector('.model-viewer').style.opacity)
               return a>.08&&a<.92
@@ -229,13 +238,6 @@ const path=require('node:path')
             const start=await mix()
             await wait(90)
             assert.ok(mode==='optics' ? await mix()>start : await mix()<start)
-          }else{
-            await p.waitForFunction(()=>Number(document.querySelector('.passage-rim')?.style.opacity)>.12)
-            const start=await clip()
-            assert.match(start,key.includes('optics')?/^circle/:/^polygon/)
-            await wait(160)
-            assert.notEqual(await clip(),start)
-            assert.ok(await rim.count())
           }
         }
         await capture(key)
@@ -245,6 +247,21 @@ const path=require('node:path')
         from=mode
       }
       assert.equal(routes.size,12)
+      // Cancel the bank mid-flight, including a pause before the glass covers the rack.
+      await conf({mode:'infinity'})
+      await p.waitForFunction(()=>{
+        const el=document.querySelector('[data-passage="archive-infinity"]')
+        return el && el.style.opacity==='1' && Number(document.querySelector('#focus').style.opacity)>0
+      })
+      await p.evaluate(()=>wallpaperPropertyListener.setPaused(true))
+      const held=await p.locator('#focus').evaluate(el=>el.style.opacity)
+      await wait(220)
+      assert.equal(await p.locator('#focus').evaluate(el=>el.style.opacity),held)
+      await p.evaluate(()=>wallpaperPropertyListener.setPaused(false))
+      await conf({mode:'archive'})
+      await settle('archive')
+      assert.equal(await p.locator('#focus').evaluate(el=>el.style.opacity),'')
+      console.log('PASS infinity entry pause and early return')
       await conf({mode:'optics'})
       await p.waitForSelector('[data-passage="archive-optics"]')
       await wait(230)

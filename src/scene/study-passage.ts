@@ -3,9 +3,19 @@ import type { CassetteMechanism } from './cassette-mechanism'
 
 export type ShelfView = 'archive' | 'detail'
 type View = ShelfView | StudyMode
+export const rewindTime=3.62
+const handoff=1.54
 const ease = (t:number) => {
   const x = Math.max(0, Math.min(1, t))
   return x*x*x*(10+x*(6*x-15))
+}
+
+// Integrate smoothstep over the lead-in. Meet the live dolly at t=0
+// with its exact position and velocity, without a kink at the start.
+function dollyLead(t:number,lead:number){
+  if(t>=0)return t
+  const x=Math.max(0,1+t/lead)
+  return lead*(x*x*x*(1-.5*x)-.5)
 }
 
 // Both renderers look at the same point, 0.06 above the cassette centre.
@@ -22,6 +32,7 @@ export function spindleShot(p:number, aspect:number) {
     distance:12-5*travel,
     span:(6.15-3.08*travel)*fit,
     aimY:.06,
+    bank:0,
     rackDrop:0,
     mechanism:undefined as CassetteMechanism|undefined
   }
@@ -45,8 +56,7 @@ export function holdStudy(canvas:HTMLCanvasElement) {
 }
 
 // Driven by the viewer's active frame clock, including pauses and recovery.
-// The aperture follows the primary spindle. The sloping gate travels along
-// the rack instead, leaving the loop's existing long dolly uninterrupted.
+// The loop brings its own foreground geometry across the outgoing view.
 export class StudyPassage {
   private elapsed = 0
   private readonly duration:number
@@ -63,6 +73,7 @@ export class StudyPassage {
   readonly fromLoop:boolean
   private readonly visibility:string
   take=0
+  incoming?:number
   transfer?:StudyMode
   reversing = false
   zoom = 1
@@ -81,7 +92,7 @@ export class StudyPassage {
     this.iris = !this.matched && (from==='optics'||to==='optics')
     this.pivot = spindle?.x ?? (from==='detail'||to==='detail' ? 65 : from==='archive'||to==='archive' ? 35 : 50)
     this.direction = from==='detail'||to==='detail'||from==='infinity' ? -1 : 1
-    this.duration = this.fromLoop ? 2.94 : this.matched ? (this.returning ? 2.38 : 2.32) : this.iris ? 1.14 : 1.02
+    this.duration = this.fromLoop ? rewindTime+handoff : to==='infinity' ? 1.08 : this.matched ? (this.returning ? 2.38 : 2.32) : this.iris ? 1.14 : 1.02
     // Shared viewer headings remain stationary between optical studies.
     this.hud = [...root.querySelectorAll<HTMLElement>(plate
       ? '.viewer-state,.viewer-actions,.viewer-surface'
@@ -90,30 +101,42 @@ export class StudyPassage {
     if(!plate)this.base.classList.add('passing')
     this.rim.className='passage-rim '+(this.iris?'aperture':'blade')
     this.rim.setAttribute('aria-hidden','true')
-    if(!this.matched)root.after(this.rim)
+    if(to==='infinity')root.style.backgroundColor='transparent'
+    else if(!this.matched)root.after(this.rim)
     root.dataset.passage = from+'-'+to
     this.frame(0)
   }
 
-  frame(dt:number) {
+  frame(dt:number,rewindStart=0) {
+    if(this.fromLoop && this.elapsed===0 && dt>0)this.elapsed=rewindStart*rewindTime
     this.elapsed = Math.max(0,this.elapsed+(this.reversing ? -dt : dt))
-    const t = Math.min(1,this.elapsed/this.duration)
     if(this.fromLoop){
-      // Lift one sleeve through the optical axis. While the rack holds the
-      // face-on file, the same viewer can switch from the loop to its core.
-      this.take=Math.min(1,t/.46)
-      const arrived=ease((t-.32)/.18)
-      // The rack already eases its own dolly and pitch. Remapping an
-      // eased clock again would stop on the file and rush the return.
-      const p=this.returning ? Math.min(.58,1-t) : Math.max(.47,.55+.45*(t-.51)/.49)
-      const pose=this.shot=spindleShot(p,innerWidth/Math.max(1,innerHeight))
-      pose.rackDrop=1.25*ease((p-.24)/.21)
-      if(this.to!=='detail'&&this.to!=='archive'&&t>=.50)this.transfer=this.to
-      const cover=this.transfer ? pose.mix : 1-arrived
+      // The travelling sleeve is already face-on when the live rack picks
+      // it up. Continue the camera motion across the renderer hand-off.
+      this.take=Math.min(1,this.elapsed/rewindTime)
+      const t=(this.elapsed-rewindTime)/handoff
+      const p=this.returning ? .50*(1-dollyLead(t,.32)) : .55+.45*dollyLead(t,.40)
+      const aspect=innerWidth/Math.max(1,innerHeight)
+      const pose=this.shot=spindleShot(p,aspect)
+      const coast=1-ease((this.elapsed-.80*rewindTime)/(.20*rewindTime+(this.returning ? .32 : 0)))
+      pose.bank=.13*coast
+      // A portrait fit opens up more of the far end of the shelf below.
+      pose.rackDrop=(1.25+5.5*Math.max(0,1.12/aspect-1))*ease((p-.24)/.21)
+      if(!this.returning&&t>=0)this.transfer=this.to
+      const cover=this.transfer ? pose.mix : 1-ease((this.take-.893)/.107)
       this.gate.style.opacity=String(cover)
       for(const el of this.titles)el.style.opacity=String(pose.paper)
-      for(const el of this.hud)el.style.opacity=String(1-ease(t/.23)+(this.transfer?ease((p-.71)/.29):0))
-      return t===1
+      for(const el of this.hud)el.style.opacity=String(1-ease(this.take/.27)+(this.transfer?ease((p-.71)/.29):0))
+      return this.elapsed>=this.duration
+    }
+    const t = Math.min(1,this.elapsed/this.duration)
+    if(this.to==='infinity'){
+      this.incoming=t
+      // Keep the previous view visible while the first glass pass compiles.
+      this.gate.style.opacity=String(ease(t/.15))
+      for(const el of this.titles)el.style.opacity=String(1-ease(t/.46))
+      for(const el of this.hud)el.style.opacity=String(ease((t-.60)/.40))
+      return this.reversing ? t===0 : t===1
     }
     if(this.matched){
       // Give a freely rotated close-up more time to face the lens again.
@@ -171,7 +194,8 @@ export class StudyPassage {
   dispose() {
     if(this.fromLoop && !this.returning)this.base.style.visibility=this.visibility
     this.gate.style.clipPath = ''
-    if(this.matched)this.gate.style.opacity = ''
+    if(this.to==='infinity')this.root.style.backgroundColor=''
+    if(this.matched || this.to==='infinity')this.gate.style.opacity = ''
     this.base.style.transform = ''
     this.base.classList.remove('passing')
     this.rim.remove()
