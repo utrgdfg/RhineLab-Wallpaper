@@ -1,8 +1,8 @@
 {
   "title": "Rhine Lab · 莱茵生命音乐档案",
-  "description": "三维音乐档案。可在属性中切换展示模式或开启交互按钮。档案袋默认在封面缺失或分辨率不足时向网易云发送歌名和歌手查询高清封面，可在属性中关闭。",
+  "description": "让正在播放的歌成为一份莱茵生命档案。低音鼓带起左侧的卡片，人声和旋律在中间起伏，高频沿右侧散开。\n\n在壁纸属性里切换档案墙、档案袋、双环特写和无限环，也可以开启自动巡展。想亲手抽取档案、旋转机芯或拆解重组，请打开「显示交互按钮」。\n\n显示曲名和封面需要在 Wallpaper Engine 中开启媒体集成，并使用支持 Windows 系统媒体控件的播放器。壁纸不含音乐。\n\n高清封面查询默认开启。进入档案袋或在其中切歌时，如果封面缺失或分辨率不足，会向网易云音乐发送歌名和歌手查询封面。可在壁纸属性中关闭「档案袋进入和切歌时查高清封面」。\n\n《明日方舟》非官方同人作品，与鹰角网络无官方关联。\nGitHub 源码与使用说明：https://github.com/utrgdfg/RhineLab-Wallpaper",
   "file": "index.html",
-  "preview": "preview.jpg",
+  "preview": "preview.gif",
   "type": "web",
   "version": 1,
   "visibility": "private",
@@ -196,7 +196,7 @@
         "type": "bool", "value": false
       },
       "hdcover": {
-        "order": 19, "text": "档案袋进入和切歌时查高清封面（向网易云发送歌名和歌手）",
+        "order": 19, "text": "档案袋进入和切歌时查高清封面（按需向网易云 / QQ 音乐 / iTunes 查询歌名和歌手）",
         "type": "bool", "value": true
       },
       "idlewave": {
@@ -242,6 +242,11 @@
       "detailnotes": {
         "order": 30, "text": "档案袋 · 左侧小字动画与标记线",
         "type": "bool", "value": false
+      },
+      "repository": {
+        "order": 31,
+        "type": "text",
+        "text": "[GitHub · 源码与使用说明](https://github.com/utrgdfg/RhineLab-Wallpaper)"
       }
     }
   }

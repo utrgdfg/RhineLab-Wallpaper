@@ -14,7 +14,7 @@ const result = buildSync({
   outfile:'wallpaper.js',loader:{'.glb':'dataurl'}
 })
 for(const f of result.outputFiles) files[path.basename(f.path)] = f.contents
-for(const file of ['index.html','project.json','preview.jpg']) files[file]=fs.readFileSync('web/'+file)
+for(const file of ['index.html','project.json','preview.gif']) files[file]=fs.readFileSync('web/'+file)
 for(const file of ['LICENSE','THIRD_PARTY_NOTICES.md',...fs.readdirSync('licenses').map(x=>'licenses/'+x)])
   files[file]=fs.readFileSync(file)
 if(personal) files['THIRD_PARTY_NOTICES.md']=Buffer.concat([files['THIRD_PARTY_NOTICES.md'],Buffer.from('\n本机自用版使用播放器旧版的莱茵生命标志复刻轮廓，版权归鹰角网络等权利方，未经许可请勿分发。\n')])

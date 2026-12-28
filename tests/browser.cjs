@@ -41,7 +41,10 @@ const folder=process.env.RHINE_CAPTURE
     }
     await p.waitForSelector('#status[hidden]',{state:'attached'})
     // Regression songs must not be sent to an external catalogue.
-    await p.evaluate(()=>configure('hdcover',false))
+    // A layout description can appear alongside settings in a host snapshot.
+    await p.evaluate(()=>wallpaperPropertyListener.applyUserProperties({
+      repository:{type:'text'},hdcover:{value:false}
+    }))
     await p.waitForSelector('.boot-logo',{state:'attached'})
     await capture('logo',5200)
     assert.equal(await p.locator('.boot-logo svg>path').count(),personal?3:5)

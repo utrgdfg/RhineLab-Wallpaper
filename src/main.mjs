@@ -411,7 +411,7 @@ function configure(changes,init=false){
   const previousMode=prefs.mode
   for(const [key,property] of Object.entries(changes)){
     const spec=Object.hasOwn(specs,key)&&specs[key]
-    if(!spec||!property)continue
+    if(!spec||!property||spec.type==='text')continue
     const {value}=property
     if(spec.type==='slider'){
       if(Number.isFinite(value))prefs[key]=Math.min(spec.max,Math.max(spec.min,value))

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {loadCover,matchCover,sheetArtwork,similarSleeve} from '../src/cover.mjs'
+import {cleanTrack,loadCover,matchCover,sheetArtwork,similarSleeve} from '../src/cover.mjs'
 
 const track={title:'Night Signal',artist:'Studio',album:'Radio'}
 const picUrl='http://p2.music.126.net/example==/123.jpg?param=100y100'
@@ -145,4 +145,91 @@ test('档案袋授权随切歌重新查图，同一首不重查，撤销、隐�
   a.show(track,true)
   a.release()
   assert.ok(requests[3].aborted)
+})
+
+test('歌手简繁/英文差异与歌名括号副标题可在缩略图一致时命中，不一致或无缩略图仍拦截',async t=>{
+  const jpSong={name:'Plazma',ar:[{name:'米津玄師',alias:['ハチ']}],al:{id:99,name:'Plazma',picUrl:'http://p2.music.126.net/plazma==/777.jpg?param=100y100'}}
+  const jpHd='https://p2.music.126.net/plazma==/777.jpg?param=1000y1000'
+  const thumb=Uint8ClampedArray.from({length:1024},(_,i)=>(i*7)%256)
+  const wrong=thumb.map(x=>255-x)
+  const original=[globalThis.document,globalThis.createImageBitmap]
+  t.after(()=>{
+    for(const [i,key] of ['document','createImageBitmap'].entries()){
+      if(original[i]===undefined)delete globalThis[key]
+      else globalThis[key]=original[i]
+    }
+  })
+  globalThis.document={createElement(){let data;return {getContext:()=>({
+    drawImage:image=>{data=image.signature},getImageData:()=>({data})
+  })}}}
+  let activeSig=thumb
+  globalThis.createImageBitmap=async()=>({width:1000,height:1000,signature:activeSig,close(){}})
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url===jpHd)return new Response('hd-jpg',{headers:{'content-type':'image/jpeg'}})
+    return Response.json({code:200,result:{songs:[jpSong]},songs:[jpSong]})
+  })
+  // Simplified Chinese artist name vs Traditional Japanese artist name -> matched by sleeve
+  const b1=await loadCover({title:'Plazma',artist:'米津玄师',album:'Plazma'},new AbortController().signal,thumb)
+  assert.equal(await b1.text(),'hd-jpg')
+  // English / romaji artist name + parenthetical title suffix -> matched by sleeve
+  const b2=await loadCover({title:'Plazma (TV Size)',artist:'Kenshi Yonezu',album:''},new AbortController().signal,thumb)
+  assert.equal(await b2.text(),'hd-jpg')
+  // Mismatched sleeve -> strictly rejected
+  activeSig=wrong
+  assert.equal(await loadCover({title:'Plazma',artist:'Kenshi Yonezu',album:''},new AbortController().signal,thumb),null)
+  // Missing thumbnail -> strictly rejected (never guess across scripts)
+  activeSig=thumb
+  assert.equal(await loadCover({title:'Plazma',artist:'米津玄师',album:'Plazma'},new AbortController().signal,undefined),null)
+})
+
+test('QQ音乐/酷狗歌手-专辑拼接与空歌手栏标题解析兼容，跨源兜底QQ音乐800px与iTunes 1000px',async t=>{
+  assert.deepEqual(cleanTrack({title:'晴天',artist:'周杰伦 - 叶惠美',album:''}),{title:'晴天',artist:'周杰伦',album:'叶惠美'})
+  assert.deepEqual(cleanTrack({title:'晴天',artist:'周杰伦 - 叶惠美',album:'叶惠美'}),{title:'晴天',artist:'周杰伦',album:'叶惠美'})
+  assert.deepEqual(cleanTrack({title:'Plazma - Kenshi Yonezu',artist:'',album:''}),{title:'Plazma',artist:'Kenshi Yonezu',album:''})
+
+  const thumb=Uint8ClampedArray.from({length:1024},(_,i)=>(i*13)%256)
+  const wrong=thumb.map(x=>255-x)
+  const original=[globalThis.document,globalThis.createImageBitmap]
+  t.after(()=>{
+    for(const [i,key] of ['document','createImageBitmap'].entries()){
+      if(original[i]===undefined)delete globalThis[key]
+      else globalThis[key]=original[i]
+    }
+  })
+  globalThis.document={createElement(){let data;return {getContext:()=>({
+    drawImage:image=>{data=image.signature},getImageData:()=>({data})
+  })}}}
+  let activeSig=thumb
+  globalThis.createImageBitmap=async()=>({width:800,height:800,signature:activeSig,close(){}})
+
+  // Case 1: NetEase empty -> QQ Music 800x800 hit with matching thumbnail
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.startsWith('https://music.163.com/'))return Response.json({code:200,result:{songs:[]},songs:[]})
+    if(url.startsWith('https://c.y.qq.com/'))return Response.json({data:{song:{list:[{albummid:'000MkMni19ClKG'}]}}})
+    if(url==='https://y.gtimg.cn/music/photo_new/T002R800x800M000000MkMni19ClKG.jpg')
+      return new Response('qq-hd',{headers:{'content-type':'image/jpeg'}})
+    return new Response('',{status:404})
+  })
+  const qqBlob=await loadCover({title:'晴天',artist:'周杰伦 - 叶惠美',album:''},new AbortController().signal,thumb)
+  assert.equal(await qqBlob.text(),'qq-hd')
+
+  // Case 2: NetEase fails & QQ empty -> iTunes 1000x1000 hit with matching thumbnail
+  globalThis.createImageBitmap=async()=>({width:1000,height:1000,signature:activeSig,close(){}})
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.startsWith('https://music.163.com/'))throw Error('network down')
+    if(url.startsWith('https://c.y.qq.com/'))return Response.json({data:{song:{list:[]}}})
+    if(url.startsWith('https://itunes.apple.com/'))return Response.json({results:[
+      {artworkUrl100:'https://evil.example.org/image/thumb/x/100x100bb.jpg'},
+      {artworkUrl100:'https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/aa/bb/cc/cover.jpg/100x100bb.jpg'},
+    ]})
+    if(url==='https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/aa/bb/cc/cover.jpg/1000x1000bb.jpg')
+      return new Response('it-hd',{headers:{'content-type':'image/jpeg'}})
+    return new Response('',{status:404})
+  })
+  const itBlob=await loadCover({title:'Plazma - Kenshi Yonezu',artist:'',album:''},new AbortController().signal,thumb)
+  assert.equal(await itBlob.text(),'it-hd')
+
+  // Case 3: Cross-source mismatched sleeve -> strictly rejected
+  activeSig=wrong
+  assert.equal(await loadCover({title:'Plazma',artist:'Kenshi Yonezu',album:''},new AbortController().signal,thumb),null)
 })
