@@ -708,7 +708,7 @@ export class ArchiveScene {
   private silence = quietBands();
   private quality = normalizeQuality(undefined);
   private appliedQuality = "";
-  private smaa = createSmaaPass();
+  private smaa: ReturnType<typeof createSmaaPass>;
   private fxaa = createFxaaPass();
   private aoKernelSize = 32;
   private displayHeight = 0;
@@ -881,11 +881,14 @@ export class ArchiveScene {
       true,
     );
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.smaa = createSmaaPass(this.renderer);
     this.ao = new SharedDepthAO(
       this.scene,
       this.camera,
       initW,
       initH,
+      this.aoKernelSize,
+      this.renderer.extensions.has('EXT_color_buffer_float'),
     );
     this.ao.kernelRadius = lightingLook === "refined" ? 0.44 : 0.38;
     this.ao.minDistance = 0.001;
@@ -1812,6 +1815,7 @@ export class ArchiveScene {
         1,
         1,
         quality.aoSamples,
+        this.renderer.extensions.has('EXT_color_buffer_float'),
       );
       this.ao.kernelRadius = old.kernelRadius;
       this.ao.minDistance = old.minDistance;
@@ -4028,7 +4032,7 @@ export class ArchiveScene {
       else this.composer.render();
     }
     if(cue && cue.opacity>0 && this.mechanism){
-      this.film??=new FilmShot();
+      this.film??=new FilmShot(this.composer.renderTarget2);
       const actualSpan=2*renderedDistance*Math.tan(THREE.MathUtils.degToRad(this.camera.fov*.5));
       this.film.draw(this.renderer,this.scene,this.mechanism,cue,actualSpan,this.themeAmount,this.camera,this.cameraAim);
     }

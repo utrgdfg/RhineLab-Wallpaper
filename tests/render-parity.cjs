@@ -3,10 +3,41 @@
 const { chromium } = require('playwright-core')
 const { pathToFileURL } = require('node:url')
 const path = require('node:path')
+const fs = require('node:fs')
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
 
 function fixedClock() {
+  // Record full-size storage requests, without querying or stalling the driver per frame.
+  window.targets = {}
+  const gl2=WebGL2RenderingContext.prototype
+  // The viewer waits for asynchronous shader links before advancing its
+  // camera. Synchronous links keep the same pose at the same simulated tick.
+  // The regular browser and lifecycle tests keep native parallel compilation.
+  const extension=gl2.getExtension
+  gl2.getExtension=function(name){
+    return name==='KHR_parallel_shader_compile' ? null : extension.call(this,name)
+  }
+  const store=gl2.texStorage2D, image=gl2.texImage2D, multi=gl2.renderbufferStorageMultisample
+  function count(gl,format,w,h,samples) {
+    if(w<640||h<360)return
+    const name=['RGBA16F','RG16F','R16F','R8','RGBA8','DEPTH_COMPONENT24'].find(k=>gl[k]===format)
+    if(!name)return
+    const key=Math.trunc(w)+'x'+Math.trunc(h)+' '+name+' x'+samples
+    targets[key]=(targets[key]||0)+1
+  }
+  gl2.texStorage2D=function(target,levels,format,w,h){
+    count(this,format,w,h,1)
+    return store.apply(this,arguments)
+  }
+  gl2.texImage2D=function(target,level,format,w,h){
+    if(level===0&&arguments.length>=9&&arguments[8]===null)count(this,format,w,h,1)
+    return image.apply(this,arguments)
+  }
+  gl2.renderbufferStorageMultisample=function(target,samples,format,w,h){
+    count(this,format,w,h,samples)
+    return multi.apply(this,arguments)
+  }
   let time = 500, id = 0, seed = 461, noise = 11
   const queue = new Map()
   // Extra textures allocate UUIDs. Keep their RNG separate from SSAO sampling.
@@ -44,7 +75,7 @@ function fixedClock() {
   }
 }
 
-async function render(browser, dir, viewport) {
+async function render(browser, dir, viewport, label) {
   const page = await browser.newPage({viewport})
   const errors = [], hashes = {}
   page.on('pageerror',e=>errors.push(e.message))
@@ -53,7 +84,7 @@ async function render(browser, dir, viewport) {
   await page.addInitScript(fixedClock)
   await page.goto(pathToFileURL(path.resolve(dir,'index.html')).href)
   const step = opts => page.evaluate(o=>window.step(o),opts)
-  await step({props:{bootsequence:false,dark:false,hdcover:false}})
+  await step({props:{bootsequence:false,autothemebytime:false,dark:false,hdcover:false}})
   await page.evaluate(()=>wallpaperPropertyListener.applyGeneralProperties({fps:165}))
   await page.waitForFunction(()=>document.querySelector('#scene')?.dataset.renderQuality,null,{polling:50})
   await page.waitForTimeout(650)
@@ -69,10 +100,19 @@ async function render(browser, dir, viewport) {
     const data = await step({frames,props,beat,selector})
     assert.ok(data.length>50000,'blank frame: '+key)
     hashes[key] = createHash('sha256').update(data,'base64').digest('hex')
+    if(process.env.RHINE_CAPTURE){
+      const out=path.join(process.env.RHINE_CAPTURE,label)
+      fs.mkdirSync(out,{recursive:true})
+      fs.writeFileSync(path.join(out,key+'.png'),Buffer.from(data,'base64'))
+    }
   }
   await shot('enter',15)
   await shot('idle',76)
   await shot('beat',12,null,true)
+  for (const glass of ['clear','frost','crystal']) {
+    await shot('glass-'+glass,16,{glass},true)
+  }
+  await step({frames:16,props:{glass:'classic'}})
   await shot('night',26,{dark:true})
   for (const quality of ['original','performance']) {
     await shot('dark-'+quality,8,{quality},true)
@@ -85,8 +125,10 @@ async function render(browser, dir, viewport) {
     await page.waitForTimeout(800)
     await shot(mode,mode==='optics'?64:80,null,false,true)
   }
+  await shot('infinity-settled',90,null,false,true)
   assert.equal(new Set(Object.values(hashes)).size,Object.keys(hashes).length,'repeated frame')
   assert.deepEqual(errors,[])
+  console.log(label,await page.evaluate(()=>window.targets))
   await page.close()
   return hashes
 }
@@ -95,16 +137,15 @@ async function render(browser, dir, viewport) {
   const [before,after,width=1280,height=720] = process.argv.slice(2)
   assert.ok(before && after && path.resolve(before)!==path.resolve(after),'specify two builds')
   const viewport = {width:Number(width),height:Number(height)}
-  // Sharing a warmed browser changes the first asynchronous viewer pose,
-  // even with two copies of the same build. Start both from a cold cache.
-  async function coldRun(dir) {
+  // Start both builds with separate browser profiles.
+  async function coldRun(dir,label) {
     const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME||
       'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--disable-background-networking','--enable-webgl']})
-    try { return await render(browser,dir,viewport) }
+    try { return await render(browser,dir,viewport,label) }
     finally { await browser.close() }
   }
-  const expected = await coldRun(before)
-  const actual = await coldRun(after)
+  const expected = await coldRun(before,'before')
+  const actual = await coldRun(after,'after')
   assert.deepEqual(actual,expected)
   console.log('Identical WebGL PNGs',viewport,Object.keys(actual))
 })().catch(e=>{console.error(e);process.exitCode=1})

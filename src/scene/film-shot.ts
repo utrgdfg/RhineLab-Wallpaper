@@ -31,14 +31,17 @@ export class FilmShot {
   private localEye=new THREE.Vector3();
   private localAim=new THREE.Vector3();
   private inverse=new THREE.Matrix4();
-  private target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
+  private target=new THREE.WebGLRenderTarget(1,1,{resolveDepthBuffer:false});
   private composite=new THREE.MeshBasicMaterial({
     map:this.target.texture,transparent:true,depthTest:false,depthWrite:false
   });
   private quad=new FullScreenQuad(this.composite);
   private key=new THREE.DirectionalLight("#fff3e7",1.14);
   private fill=new THREE.HemisphereLight("#fffdf9","#bea393",.48);
-  constructor(){
+  constructor(beauty:THREE.WebGLRenderTarget){
+    // Reuse the format negotiated for this context. The composite never reads depth.
+    this.target.texture.type=beauty.texture.type;
+    this.target.samples=beauty.samples;
     this.scene.add(this.rig,this.key,this.fill);
     this.rig.add(this.grid);
     this.key.position.set(-3,6,4);
