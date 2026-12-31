@@ -76,27 +76,6 @@ export function filingMotion(p:number):Pose {
   }
 }
 
-// Reuse the same shelf and dossier projections, including their exact
-// endpoints. A single reversible camera track serves both play buttons.
-export function playbackPose(start:Pose,p:number):Pose {
-  const shelf=start.rise<.01
-  const move=smooth(p/(shelf ? .81 : .75))
-  const face=smooth((p-(shelf ? .15 : 0))/(shelf ? .64 : .75))
-  const lift=smooth(p/.47)
-  const ink=1-smooth(p/.26)
-  return {
-    ...start,
-    rise:mix(start.rise,1,lift), follow:mix(start.follow,1,smooth(p/.5)),
-    turn:mix(start.turn,1,face), pitch:mix(start.pitch,13,face),
-    dock:start.dock*(1-move),diffuser:start.diffuser*(1-smooth((p-.045)/.39)),
-    distance:1/mix(1/start.distance,1/29,move),
-    span:mix(start.span,6.26,move),
-    x:mix(start.x,.5,move),y:mix(start.y,.483,move),
-    badge:start.badge*(.96+.04*ink),index:start.index*ink,
-    readout:start.readout*ink,axis:start.axis*ink,strip:start.strip*(1-smooth(p/.48))
-  }
-}
-
 // The archive profile in the film (01:35–03:27) is seen obliquely.
 // Keep type, artwork and controls on the front pane even on resize/drag.
 export function profileFrame(width:number,height:number) {

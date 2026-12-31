@@ -47,25 +47,7 @@ export const qualityPresets = {
     transmission: 1,
     anisotropy: 16,
   },
-  ultra: {
-    scale: 150,
-    pixelRatio: 2,
-    antialias: "smaa",
-    shadows: 4096,
-    aoSamples: 32,
-    aoResolution: 1,
-    depthOfField: 60,
-    transmission: 1,
-    anisotropy: 16,
-  },
 } as const satisfies Record<string, RenderQuality>;
-export type QualityPreset = keyof typeof qualityPresets;
-export const presetLabels: Record<QualityPreset, string> = {
-  performance: "性能",
-  original: "原始",
-  high: "高",
-  ultra: "极高",
-};
 
 const member = <T>(value: unknown, choices: readonly T[], fallback: T): T =>
   choices.includes(value as T) ? (value as T) : fallback;
@@ -112,18 +94,6 @@ export function normalizeQuality(
     ),
     anisotropy: member(v.anisotropy, [1, 2, 4, 8, 16], fallback.anisotropy),
   };
-}
-
-export function matchingPreset(
-  quality: RenderQuality,
-): QualityPreset | "custom" {
-  return (
-    (Object.keys(qualityPresets) as QualityPreset[]).find((key) =>
-      Object.entries(qualityPresets[key]).every(
-        ([field, value]) => quality[field as keyof RenderQuality] === value,
-      ),
-    ) ?? "custom"
-  );
 }
 
 export function renderDimensions(

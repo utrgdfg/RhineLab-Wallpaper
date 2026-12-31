@@ -4,7 +4,6 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { FXAAShader } from "three/examples/jsm/shaders/FXAAShader.js";
 import { renderDimensions, type RenderQuality } from "./render-quality";
 
 export function applyTextureQuality(
@@ -161,19 +160,6 @@ export function createDitheredOutputPass() {
   return pass;
 }
 
-export function createFxaaPass() {
-  return new ShaderPass(FXAAShader);
-}
-
-export function updateFxaaResolution(
-  pass: ShaderPass,
-  width: number,
-  height: number,
-) {
-  const res = pass.uniforms?.resolution?.value as THREE.Vector2 | undefined;
-  if (res) res.set(1 / Math.max(1, width), 1 / Math.max(1, height));
-}
-
 export function resizeQuality(
   renderer: THREE.WebGLRenderer,
   composer: EffectComposer,
@@ -222,8 +208,6 @@ export function createViewerPipeline(
 ) {
   const composer = createAntialiasedComposer(renderer, 1, 1, true);
   const smaa = createSmaaPass(renderer);
-  const fxaa = createFxaaPass();
-  fxaa.enabled = false;
   // Diffuse the light crossing multiple translucent edges in the loop.
   // Reuse the composer's buffers; labels, controls and album art are outside
   // this pass. Keep the central ray to resolve screws in the macro view.
@@ -256,6 +240,5 @@ export function createViewerPipeline(
   composer.addPass(diffusion);
   composer.addPass(createDitheredOutputPass());
   composer.addPass(smaa);
-  composer.addPass(fxaa);
-  return { composer, smaa, fxaa, diffusion };
+  return { composer, smaa, diffusion };
 }

@@ -1,10 +1,3 @@
-// A click moves the hit cell to the old focus. Reverse that displacement once,
-// behind the welcome layer, so the song already chosen by Folia is the hit.
-export function startingCell(target,hit){
-  if(!hit || (hit.lane===target.lane && hit.row===target.row))return null
-  return {lane:2*target.lane-hit.lane,row:2*target.row-hit.row}
-}
-
 const smoother=p=>{
   p=Math.max(0,Math.min(1,p))
   return p*p*p*(p*(p*6-15)+10)
@@ -25,11 +18,6 @@ export function waveProgress(seconds){
   if(seconds>=waveDuration)return 1
   const s=smoother(seconds/waveDuration)
   return 1-Math.pow(1-s,1.45)
-}
-
-// Normalized wave clock retained for compatibility: maps [0, waveDuration] -> [0, 1.66].
-export function waveClock(seconds){
-  return 1.66*waveProgress(seconds)
 }
 
 export function waveTravel(seconds){

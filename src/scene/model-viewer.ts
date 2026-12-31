@@ -15,7 +15,6 @@ import {
   applyTextureQuality,
   createViewerPipeline,
   resizeQuality,
-  updateFxaaResolution,
 } from "./quality-renderer";
 import { fullMotion, reducedMotion, type MotionPreferences } from "./motion-preferences";
 
@@ -86,7 +85,6 @@ export class ModelViewer {
     this.root.querySelector("#viewer-file")!.textContent="FILE "+id+" / INTERNAL DATABASE";
   }
   private mechAccent = "#c9621d";
-  private aaStyle: "crisp" | "soft" = "crisp";
   setTheme(value: number, immediate = false) {
     const next = THREE.MathUtils.clamp(value, 0, 1);
     if (immediate || this.reduced || !this.isOpen) {
@@ -117,7 +115,6 @@ export class ModelViewer {
   private renderer: THREE.WebGLRenderer;
   private pipeline: ReturnType<typeof createViewerPipeline>;
   private quality = normalizeQuality(undefined);
-  private superPerformance = false;
   // Render targets and the environment map belong to this context. Even a
   // quick restore needs a fresh viewer, independent of the main archive.
   private contextLost = false;
@@ -139,11 +136,6 @@ export class ModelViewer {
     this.renderer.dispose();
     if (!this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss();
     this.root.remove();
-  }
-  setSuperPerformance(enabled: boolean) {
-    if (this.superPerformance === enabled) return;
-    this.superPerformance = enabled;
-    this.resize();
   }
   private appliedQuality = "";
   private scene = new THREE.Scene();
@@ -190,9 +182,6 @@ export class ModelViewer {
   constructor(
     parent: HTMLElement,
     onClose: () => void,
-    private onSound: (
-      sound: "explode" | "assemble" | "tick",
-    ) => void = () => {},
   ) {
     this.onClose = onClose;
     this.root = document.createElement("section");
@@ -291,27 +280,22 @@ export class ModelViewer {
       }
       if (action === "optics" || action === "infinity") {
         this.showStudy(this.requestedStudy===action?"case":action);
-        this.onSound("tick");
         return;
       }
       if (action === "clear" || action === "frosted") {
         if(this.study.mode!=="case") this.selectStudy("case");
         this.setSurface(action === "clear");
-        this.onSound("tick");
       }
       if ((action==="explode"||action==="assemble")&&this.study.mode!=="case") this.selectStudy("case");
       if (action === "explode" && this.targetSpread !== 1) {
         this.setExploded(true);
-        this.onSound("explode");
       }
       if (action === "assemble" && this.targetSpread !== 0) {
         this.setExploded(false);
-        this.onSound("assemble");
       }
       if (action === "reset") {
         if(this.study.mode!=="case")this.selectStudy("case");
         else this.resetView();
-        this.onSound("tick");
       }
     });
     this.root.addEventListener("keydown", (event) => this.keydown(event));
@@ -696,7 +680,6 @@ export class ModelViewer {
       event.preventDefault();
       if(this.study.mode!=="case")this.selectStudy("case");
       else this.resetView();
-      this.onSound("tick");
       return;
     }
     if (["+", "=", "-"].includes(event.key)) {
@@ -746,19 +729,12 @@ export class ModelViewer {
     }
   }
 
-  setAntialiasStyle(style: "crisp" | "soft") {
-    this.aaStyle = style === "soft" ? "soft" : "crisp";
-    const wantAA = this.quality.antialias === "smaa";
-    this.pipeline.fxaa.enabled = wantAA && this.aaStyle === "soft";
-    this.pipeline.smaa.enabled = wantAA && this.aaStyle !== "soft";
-  }
-
   setQuality(quality: RenderQuality) {
     const key = JSON.stringify(quality);
     if (this.appliedQuality === key) return;
     this.appliedQuality = key;
     this.quality = normalizeQuality(quality);
-    this.setAntialiasStyle(this.aaStyle);
+    this.pipeline.smaa.enabled = this.quality.antialias === "smaa";
     applyTextureQuality(this.scene, this.renderer, this.quality);
     this.resize();
   }
@@ -768,14 +744,12 @@ export class ModelViewer {
     const width = this.canvasHost.clientWidth,
       height = this.canvasHost.clientHeight;
     if (width <= 0 || height <= 0) return;
-    const dims = resizeQuality(
+    resizeQuality(
       this.renderer,
       this.pipeline.composer,
       this.canvasHost,
       this.quality,
-      this.superPerformance,
     );
-    updateFxaaResolution(this.pipeline.fxaa, dims.width, dims.height);
     if (!this.pipeline.smaa.enabled) this.pipeline.smaa.setSize(1,1);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -953,29 +927,5 @@ export class ModelViewer {
     this.pipeline.diffusion.enabled=false;
     if (this.quality.antialias === "smaa") this.pipeline.composer.render();
     else this.renderer.render(this.scene, this.camera);
-  }
-  getStats() {
-    return {
-      ready: Boolean(this.source),
-      clarity: this.clarity.value,
-      targetClarity: this.targetClarity,
-      spread: this.spread.value,
-      target: this.targetSpread,
-      distance: this.camera.position.distanceTo(this.cameraMotion.focus),
-      targetPosition: this.cameraMotion.focus.toArray(),
-      requestedTarget: this.controls.target.toArray(),
-      requestedDistance: this.controlCamera.position.distanceTo(
-        this.controls.target,
-      ),
-      cameraPosition: this.camera.position.toArray(),
-      resetting: this.cameraMotion.resetting,
-      azimuth: this.controls.getAzimuthalAngle(),
-      polar: this.controls.getPolarAngle(),
-      parts: [...this.groups].map(([id, group]) => ({
-        id,
-        z: group.position.z,
-        meshes: group.children.length,
-      })),
-    };
   }
 }

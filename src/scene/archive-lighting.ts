@@ -8,10 +8,9 @@ export type LightingLook = "baseline" | "refined";
 export function createArchiveLighting(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
-  look: LightingLook = "baseline",
+  _look: LightingLook = "baseline",
 ) {
-  const refined = look === "refined";
-  renderer.toneMappingExposure = refined ? 1.0 : 1.05;
+  renderer.toneMappingExposure = 1.05;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
   // Long stripboxes, photographed once by the environment camera. A narrow
@@ -34,22 +33,11 @@ export function createArchiveLighting(
   scene.userData.environmentTarget = envTarget;
   room.dispose();
   pmrem.dispose();
-  scene.environmentIntensity = refined ? 0.52 : 0.48;
-  scene.add(
-    new THREE.HemisphereLight(
-      "#fffaf5",
-      refined ? "#b49b80" : "#b4a18c",
-      refined ? 0.45 : 0.39,
-    ),
-  );
-  const key = new THREE.DirectionalLight(
-    refined ? "#fff4e5" : "#fff7ed",
-    refined ? 1.7 : 1.68,
-  );
-  key.position.set(
-    ...((refined ? [-8, 14, 4] : [-9, 10, -8]) as [number, number, number]),
-  );
-  const fill = new THREE.DirectionalLight("#fff1df", refined ? 0.3 : 0.34);
+  scene.environmentIntensity = 0.48;
+  scene.add(new THREE.HemisphereLight("#fffaf5", "#b4a18c", 0.39));
+  const key = new THREE.DirectionalLight("#fff7ed", 1.68);
+  key.position.set(-9, 10, -8);
+  const fill = new THREE.DirectionalLight("#fff1df", 0.34);
   fill.position.set(4, 3, 10);
   scene.add(key, fill);
   return key;
